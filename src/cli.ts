@@ -11,6 +11,7 @@ type Invocation =
   | {
       kind: 'command';
       json: boolean;
+      repoPath?: string;
       command: 'create' | 'setup' | 'list';
       args: string[];
     };
@@ -18,9 +19,12 @@ type Invocation =
 export function parseInvocation(argv: string[]): Invocation {
   let json = false;
   let help = false;
+  let repoPath: string | undefined;
   const positionals: string[] = [];
 
-  for (const arg of argv) {
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+
     if (arg === '--json') {
       json = true;
       continue;
@@ -28,6 +32,20 @@ export function parseInvocation(argv: string[]): Invocation {
 
     if (arg === '--help' || arg === '-h') {
       help = true;
+      continue;
+    }
+
+    if (arg === '--repo') {
+      const value = argv[index + 1];
+      if (value !== undefined && !value.startsWith('--')) {
+        repoPath = value;
+        index += 1;
+        continue;
+      }
+    }
+
+    if (arg.startsWith('--repo=')) {
+      repoPath = arg.slice('--repo='.length);
       continue;
     }
 
@@ -40,18 +58,24 @@ export function parseInvocation(argv: string[]): Invocation {
 
   const [first, ...rest] = positionals;
   if (first === 'create') {
-    return { kind: 'command', json, command: 'create', args: rest };
+    return { kind: 'command', json, command: 'create', args: rest, repoPath };
   }
 
   if (first === 'setup') {
-    return { kind: 'command', json, command: 'setup', args: rest };
+    return { kind: 'command', json, command: 'setup', args: rest, repoPath };
   }
 
   if (first === 'list' || first === 'ls') {
-    return { kind: 'command', json, command: 'list', args: rest };
+    return { kind: 'command', json, command: 'list', args: rest, repoPath };
   }
 
-  return { kind: 'command', json, command: 'create', args: positionals };
+  return {
+    kind: 'command',
+    json,
+    command: 'create',
+    args: positionals,
+    repoPath,
+  };
 }
 
 function dispatch(
@@ -63,7 +87,7 @@ function dispatch(
     case 'setup':
       return runSetup(invocation.args);
     case 'list':
-      return runList(invocation.args);
+      return runList(invocation.args, { repoPath: invocation.repoPath });
   }
 }
 

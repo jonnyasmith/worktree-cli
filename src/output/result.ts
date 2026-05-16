@@ -1,11 +1,38 @@
 export type CommandName = 'create' | 'setup' | 'list';
 
-export type CliSuccessResult = {
+export type ListWorktreeResult = {
+  current: boolean;
+  primary: boolean;
+  type: 'primary' | 'linked';
+  name: string;
+  branch: string;
+  dirty: boolean;
+  path: string;
+};
+
+export type CreateCliSuccessResult = {
   ok: true;
-  command: CommandName;
+  command: 'create';
   message: string;
   label?: string;
 };
+
+export type SetupCliSuccessResult = {
+  ok: true;
+  command: 'setup';
+  message: string;
+};
+
+export type ListCliSuccessResult = {
+  ok: true;
+  command: 'list';
+  worktrees: ListWorktreeResult[];
+};
+
+export type CliSuccessResult =
+  | CreateCliSuccessResult
+  | SetupCliSuccessResult
+  | ListCliSuccessResult;
 
 export type CliErrorResult = {
   ok: false;
@@ -17,6 +44,41 @@ export type CliErrorResult = {
 
 export type CliResult = CliSuccessResult | CliErrorResult;
 
+function padRight(value: string, width: number): string {
+  return value.padEnd(width, ' ');
+}
+
+function formatListResult(worktrees: ListWorktreeResult[]): string {
+  const rows = worktrees.map((worktree) => [
+    worktree.current ? '*' : ' ',
+    worktree.type,
+    worktree.name,
+    worktree.branch,
+    worktree.dirty ? 'dirty' : 'clean',
+    worktree.path,
+  ]);
+  const widths = rows.reduce(
+    (accumulator, row) =>
+      row.map((value, index) =>
+        Math.max(accumulator[index] ?? 0, value.length),
+      ),
+    ['CURRENT', 'TYPE', 'NAME', 'BRANCH', 'DIRTY', 'PATH'].map(
+      (value) => value.length,
+    ),
+  );
+
+  const header = ['CURRENT', 'TYPE', 'NAME', 'BRANCH', 'DIRTY', 'PATH']
+    .map((value, index) => padRight(value, widths[index] ?? value.length))
+    .join('  ');
+  const lines = rows.map((row) =>
+    row
+      .map((value, index) => padRight(value, widths[index] ?? value.length))
+      .join('  '),
+  );
+
+  return [header, ...lines].join('\n');
+}
+
 export function printResult(result: CliResult, json: boolean): number {
   if (json) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
@@ -24,6 +86,11 @@ export function printResult(result: CliResult, json: boolean): number {
   }
 
   if (result.ok) {
+    if (result.command === 'list') {
+      process.stdout.write(`${formatListResult(result.worktrees)}\n`);
+      return 0;
+    }
+
     process.stdout.write(`${result.message}\n`);
     return 0;
   }
@@ -37,6 +104,6 @@ export function printResult(result: CliResult, json: boolean): number {
 
 export function printHelp(): void {
   process.stdout.write(
-    `Usage: wt [options] [command] [label]\n\nCommands:\n  create   Create a new worktree\n  setup    Re-run copy/setup against the current worktree\n  list     List worktrees\n  ls       Alias for list\n\nOptions:\n  --json   Emit machine-readable JSON\n  --help   Show this help\n`,
+    `Usage: wt [options] [command] [label]\n\nCommands:\n  create   Create a new worktree\n  setup    Re-run copy/setup against the current worktree\n  list     List worktrees\n  ls       Alias for list\n\nOptions:\n  --repo <path>  Target a repository path\n  --json         Emit machine-readable JSON\n  --help         Show this help\n`,
   );
 }

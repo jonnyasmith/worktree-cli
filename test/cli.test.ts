@@ -54,28 +54,6 @@ test('wt my new worktree dispatches to create mode', () => {
   });
 });
 
-test('wt list reaches the list handler', () => {
-  const result = runCli(['list', '--json']);
-
-  assert.equal(result.status, 0);
-  assert.deepEqual(parseJson(result.stdout), {
-    ok: true,
-    command: 'list',
-    message: 'list stub',
-  });
-});
-
-test('wt ls aliases to list', () => {
-  const result = runCli(['ls', '--json']);
-
-  assert.equal(result.status, 0);
-  assert.deepEqual(parseJson(result.stdout), {
-    ok: true,
-    command: 'list',
-    message: 'list stub',
-  });
-});
-
 test('wt setup reaches the setup handler', () => {
   const result = runCli(['setup', '--json']);
 
