@@ -4,6 +4,8 @@ import {
   loadWorktreeConfig,
   resolveWorktreeConfigPaths,
 } from '../config/index.js';
+import { copyWorktreeConfig } from '../copy/index.js';
+import { CopyError } from '../copy/errors.js';
 import { GitError } from '../git/errors.js';
 import {
   detectGitRepository,
@@ -30,23 +32,34 @@ type ParsedCreateArgs = {
 class CreateError extends Error {
   readonly code: string;
   readonly hint?: string;
+  readonly worktreePath?: string;
 
-  constructor(code: string, message: string, hint?: string) {
+  constructor(
+    code: string,
+    message: string,
+    hint?: string,
+    worktreePath?: string,
+  ) {
     super(message);
     this.name = 'CreateError';
     this.code = code;
     this.hint = hint;
+    this.worktreePath = worktreePath;
   }
 }
 
 function toErrorResult(error: unknown): CliResult {
   if (error instanceof CreateError || error instanceof GitError) {
+    const worktreePath =
+      error instanceof CreateError ? error.worktreePath : undefined;
+
     return {
       ok: false,
       command: 'create',
       code: error.code,
       message: error.message,
       ...(error.hint === undefined ? {} : { hint: error.hint }),
+      ...(worktreePath === undefined ? {} : { worktreePath }),
     };
   }
 
@@ -351,6 +364,40 @@ function buildSuccessResult(options: {
   };
 }
 
+function runCopyPhase(options: {
+  repoRoot: string;
+  config: ReturnType<typeof loadWorktreeConfig>['config'];
+  sourceWorktreeRoot: string;
+  targetWorktreeRoot: string;
+  dryRun: boolean;
+  worktreePathForErrors?: string;
+}): void {
+  try {
+    copyWorktreeConfig(
+      options.config,
+      {
+        repoRoot: options.repoRoot,
+        sourceWorktreeRoot: options.sourceWorktreeRoot,
+        targetWorktreeRoot: options.targetWorktreeRoot,
+      },
+      {
+        dryRun: options.dryRun,
+      },
+    );
+  } catch (error) {
+    if (error instanceof CopyError) {
+      throw new CreateError(
+        error.code,
+        error.message,
+        error.hint,
+        options.worktreePathForErrors,
+      );
+    }
+
+    throw error;
+  }
+}
+
 export function runCreate(
   args: string[],
   options: CreateOptions = {},
@@ -411,20 +458,46 @@ export function runCreate(
 
     ensureTargetRoot(dirname(candidate.createdPath), parsed.dryRun);
 
-    if (!parsed.dryRun) {
-      runGit(
-        [
-          'worktree',
-          'add',
-          '-b',
-          candidate.branch,
-          candidate.createdPath,
-          baseRef,
-        ],
-        repo.repoRoot,
-        { repoRoot: repo.repoRoot },
-      );
+    if (parsed.dryRun) {
+      runCopyPhase({
+        repoRoot: repo.repoRoot,
+        config,
+        sourceWorktreeRoot: repo.currentWorktreeRoot,
+        targetWorktreeRoot: candidate.createdPath,
+        dryRun: true,
+      });
+
+      return buildSuccessResult({
+        repoRoot: repo.repoRoot,
+        label: parsed.label,
+        branch: candidate.branch,
+        createdPath: candidate.createdPath,
+        baseRef,
+        dryRun: true,
+      });
     }
+
+    runGit(
+      [
+        'worktree',
+        'add',
+        '-b',
+        candidate.branch,
+        candidate.createdPath,
+        baseRef,
+      ],
+      repo.repoRoot,
+      { repoRoot: repo.repoRoot },
+    );
+
+    runCopyPhase({
+      repoRoot: repo.repoRoot,
+      config,
+      sourceWorktreeRoot: repo.currentWorktreeRoot,
+      targetWorktreeRoot: candidate.createdPath,
+      dryRun: false,
+      worktreePathForErrors: candidate.createdPath,
+    });
 
     return buildSuccessResult({
       repoRoot: repo.repoRoot,
@@ -432,7 +505,7 @@ export function runCreate(
       branch: candidate.branch,
       createdPath: candidate.createdPath,
       baseRef,
-      dryRun: parsed.dryRun,
+      dryRun: false,
     });
   } catch (error) {
     return toErrorResult(error);

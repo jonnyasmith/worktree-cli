@@ -85,7 +85,7 @@ function dispatch(
     case 'create':
       return runCreate(invocation.args, { repoPath: invocation.repoPath });
     case 'setup':
-      return runSetup(invocation.args);
+      return runSetup(invocation.args, { repoPath: invocation.repoPath });
     case 'list':
       return runList(invocation.args, { repoPath: invocation.repoPath });
   }

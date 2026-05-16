@@ -37,7 +37,7 @@ test('wt setup reaches the setup handler', () => {
   assert.deepEqual(parseJson(result.stdout), {
     ok: true,
     command: 'setup',
-    message: 'setup stub',
+    message: 'setup complete',
   });
 });
 
