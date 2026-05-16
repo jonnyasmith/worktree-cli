@@ -5,6 +5,7 @@ import { resolveWorktreeConfigPaths } from '../config/index.js';
 import type {
   ResolveWorktreeConfigPathsContext,
   ResolvedSetupConfig,
+  ResolvedWorktreeConfig,
   WorktreeConfig,
 } from '../config/types.js';
 import { SetupError } from './errors.js';
@@ -123,6 +124,17 @@ async function executeStep(
   }
 }
 
+export async function runResolvedSetupSteps(
+  resolvedConfig: ResolvedWorktreeConfig,
+  targetWorktreeRoot: string,
+): Promise<void> {
+  const resolvedTargetWorktreeRoot = resolve(targetWorktreeRoot);
+
+  for (const step of resolvedConfig.setup) {
+    await executeStep(step, resolvedTargetWorktreeRoot);
+  }
+}
+
 export async function runSetupSteps(
   config: WorktreeConfig,
   context: ResolveWorktreeConfigPathsContext,
@@ -132,7 +144,5 @@ export async function runSetupSteps(
     context.targetWorktreeRoot ?? context.repoRoot,
   );
 
-  for (const step of resolvedConfig.setup) {
-    await executeStep(step, targetWorktreeRoot);
-  }
+  await runResolvedSetupSteps(resolvedConfig, targetWorktreeRoot);
 }

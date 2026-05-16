@@ -12,6 +12,7 @@ import { resolveWorktreeConfigPaths } from '../config/index.js';
 import type {
   ResolveWorktreeConfigPathsContext,
   ResolvedCopyConfig,
+  ResolvedWorktreeConfig,
   WorktreeConfig,
 } from '../config/types.js';
 import { CopyError } from './errors.js';
@@ -313,14 +314,20 @@ function copyResolvedEntryWithOptions(
   });
 }
 
+export function copyResolvedWorktreeConfig(
+  resolvedConfig: ResolvedWorktreeConfig,
+  options: { dryRun?: boolean } = {},
+): void {
+  for (const entry of resolvedConfig.copy) {
+    copyResolvedEntryWithOptions(entry, { dryRun: options.dryRun ?? false });
+  }
+}
+
 export function copyWorktreeConfig(
   config: WorktreeConfig,
   context: ResolveWorktreeConfigPathsContext,
   options: { dryRun?: boolean } = {},
 ): void {
   const resolvedConfig = resolveWorktreeConfigPaths(config, context);
-
-  for (const entry of resolvedConfig.copy) {
-    copyResolvedEntryWithOptions(entry, { dryRun: options.dryRun ?? false });
-  }
+  copyResolvedWorktreeConfig(resolvedConfig, options);
 }
