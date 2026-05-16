@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runCreate } from './commands/create.js';
+import { runList } from './commands/list.js';
+import { runSetup } from './commands/setup.js';
+import { printHelp, printResult, type CliResult } from './output/result.js';
+
+type Invocation =
+  | { kind: 'help'; json: boolean }
+  | { kind: 'command'; json: boolean; command: 'create' | 'setup' | 'list'; args: string[] };
+
+export function parseInvocation(argv: string[]): Invocation {
+  let json = false;
+  let help = false;
+  const positionals: string[] = [];
+
+  for (const arg of argv) {
+    if (arg === '--json') {
+      json = true;
+      continue;
+    }
+
+    if (arg === '--help' || arg === '-h') {
+      help = true;
+      continue;
+    }
+
+    positionals.push(arg);
+  }
+
+  if (help || positionals.length === 0) {
+    return { kind: 'help', json };
+  }
+
+  const [first, ...rest] = positionals;
+  if (first === 'create') {
+    return { kind: 'command', json, command: 'create', args: rest };
+  }
+
+  if (first === 'setup') {
+    return { kind: 'command', json, command: 'setup', args: rest };
+  }
+
+  if (first === 'list' || first === 'ls') {
+    return { kind: 'command', json, command: 'list', args: rest };
+  }
+
+  return { kind: 'command', json, command: 'create', args: positionals };
+}
+
+function dispatch(invocation: Extract<Invocation, { kind: 'command' }>): CliResult {
+  switch (invocation.command) {
+    case 'create':
+      return runCreate(invocation.args);
+    case 'setup':
+      return runSetup(invocation.args);
+    case 'list':
+      return runList(invocation.args);
+  }
+}
+
+export async function main(argv = process.argv.slice(2)): Promise<number> {
+  const invocation = parseInvocation(argv);
+  if (invocation.kind === 'help') {
+    printHelp();
+    return 0;
+  }
+
+  return printResult(dispatch(invocation), invocation.json);
+}
+
+const isDirectExecution = (() => {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+
+  return import.meta.url === pathToFileURL(resolve(entry)).href;
+})();
+
+if (isDirectExecution) {
+  void main()
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`${message}\n`);
+      process.exitCode = 1;
+    });
+}

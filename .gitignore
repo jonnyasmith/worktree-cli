@@ -1,0 +1,38 @@
+# Node / TypeScript
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.nyc_output/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+
+# Package manager locks we are not using
+package-lock.json
+
+# Local env / config
+.env
+.env.*
+!.env.example
+!.env.template
+
+# OS cruft
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editor state
+.vscode/
+.vscode-test/
+.idea/
+*.swp
+*.swo
+
+# Temp files
+tmp/
+temp/
