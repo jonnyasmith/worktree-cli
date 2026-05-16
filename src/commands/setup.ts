@@ -4,13 +4,15 @@ import { copyWorktreeConfig } from '../copy/index.js';
 import { CopyError } from '../copy/errors.js';
 import { GitError } from '../git/errors.js';
 import { detectGitRepository } from '../git/index.js';
+import { runSetupSteps } from '../setup/index.js';
+import { SetupError } from '../setup/errors.js';
 import type { CliResult, SetupCliSuccessResult } from '../output/result.js';
 
 type SetupOptions = {
   repoPath?: string;
 };
 
-function toErrorResult(error: unknown): CliResult {
+function toErrorResult(error: unknown, worktreePath?: string): CliResult {
   if (error instanceof ConfigError) {
     return {
       ok: false,
@@ -22,13 +24,22 @@ function toErrorResult(error: unknown): CliResult {
     };
   }
 
-  if (error instanceof CopyError || error instanceof GitError) {
+  if (
+    error instanceof CopyError ||
+    error instanceof GitError ||
+    error instanceof SetupError
+  ) {
     return {
       ok: false,
       command: 'setup',
       code: error.code,
       message: error.message,
       ...(error.hint === undefined ? {} : { hint: error.hint }),
+      ...(error instanceof SetupError
+        ? { worktreePath: error.worktreePath }
+        : error instanceof CopyError
+          ? { worktreePath }
+          : {}),
     };
   }
 
@@ -40,10 +51,10 @@ function toErrorResult(error: unknown): CliResult {
   };
 }
 
-export function runSetup(
+export async function runSetup(
   args: string[],
   options: SetupOptions = {},
-): CliResult {
+): Promise<CliResult> {
   if (args.length > 0) {
     return {
       ok: false,
@@ -53,11 +64,19 @@ export function runSetup(
     };
   }
 
+  let repo: ReturnType<typeof detectGitRepository> | undefined;
+
   try {
-    const repo = detectGitRepository({ repoPath: options.repoPath });
+    repo = detectGitRepository({ repoPath: options.repoPath });
     const config = loadWorktreeConfig(repo.repoRoot).config;
 
     copyWorktreeConfig(config, {
+      repoRoot: repo.repoRoot,
+      sourceWorktreeRoot: repo.currentWorktreeRoot,
+      targetWorktreeRoot: repo.currentWorktreeRoot,
+    });
+
+    await runSetupSteps(config, {
       repoRoot: repo.repoRoot,
       sourceWorktreeRoot: repo.currentWorktreeRoot,
       targetWorktreeRoot: repo.currentWorktreeRoot,
@@ -71,6 +90,6 @@ export function runSetup(
 
     return result;
   } catch (error) {
-    return toErrorResult(error);
+    return toErrorResult(error, repo?.currentWorktreeRoot);
   }
 }

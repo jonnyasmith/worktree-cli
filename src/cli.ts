@@ -78,9 +78,9 @@ export function parseInvocation(argv: string[]): Invocation {
   };
 }
 
-function dispatch(
+async function dispatch(
   invocation: Extract<Invocation, { kind: 'command' }>,
-): CliResult {
+): Promise<CliResult> {
   switch (invocation.command) {
     case 'create':
       return runCreate(invocation.args, { repoPath: invocation.repoPath });
@@ -98,7 +98,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
 
-  return printResult(dispatch(invocation), invocation.json);
+  return printResult(await dispatch(invocation), invocation.json);
 }
 
 const isDirectExecution = (() => {

@@ -15,6 +15,8 @@ import {
   runGit,
   tryRunGit,
 } from '../git/index.js';
+import { runSetupSteps } from '../setup/index.js';
+import { SetupError } from '../setup/errors.js';
 import type { CliResult, CreateCliSuccessResult } from '../output/result.js';
 
 type CreateOptions = {
@@ -28,6 +30,7 @@ type ParsedCreateArgs = {
   fetch: boolean;
   autoSuffix: boolean;
   dryRun: boolean;
+  noSetup: boolean;
 };
 
 class CreateError extends Error {
@@ -61,9 +64,15 @@ function toErrorResult(error: unknown): CliResult {
     };
   }
 
-  if (error instanceof CreateError || error instanceof GitError) {
+  if (
+    error instanceof CreateError ||
+    error instanceof GitError ||
+    error instanceof SetupError
+  ) {
     const worktreePath =
-      error instanceof CreateError ? error.worktreePath : undefined;
+      error instanceof CreateError || error instanceof SetupError
+        ? error.worktreePath
+        : undefined;
 
     return {
       ok: false,
@@ -90,6 +99,7 @@ function parseCreateArgs(args: string[]): ParsedCreateArgs {
   let fetch = false;
   let autoSuffix = false;
   let dryRun = false;
+  let noSetup = false;
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -106,6 +116,11 @@ function parseCreateArgs(args: string[]): ParsedCreateArgs {
 
     if (arg === '--auto-suffix') {
       autoSuffix = true;
+      continue;
+    }
+
+    if (arg === '--no-setup') {
+      noSetup = true;
       continue;
     }
 
@@ -172,6 +187,7 @@ function parseCreateArgs(args: string[]): ParsedCreateArgs {
     fetch,
     autoSuffix,
     dryRun,
+    noSetup,
   };
 }
 
@@ -410,10 +426,10 @@ function runCopyPhase(options: {
   }
 }
 
-export function runCreate(
+export async function runCreate(
   args: string[],
   options: CreateOptions = {},
-): CliResult {
+): Promise<CliResult> {
   let parsed: ParsedCreateArgs;
 
   try {
@@ -510,6 +526,27 @@ export function runCreate(
       dryRun: false,
       worktreePathForErrors: candidate.createdPath,
     });
+
+    if (!parsed.noSetup && config.setup.length > 0) {
+      try {
+        await runSetupSteps(config, {
+          repoRoot: repo.repoRoot,
+          sourceWorktreeRoot: repo.currentWorktreeRoot,
+          targetWorktreeRoot: candidate.createdPath,
+        });
+      } catch (error) {
+        if (error instanceof SetupError) {
+          throw new CreateError(
+            error.code,
+            error.message,
+            error.hint,
+            error.worktreePath ?? candidate.createdPath,
+          );
+        }
+
+        throw error;
+      }
+    }
 
     return buildSuccessResult({
       repoRoot: repo.repoRoot,

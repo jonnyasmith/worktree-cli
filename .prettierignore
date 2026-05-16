@@ -4,3 +4,5 @@ coverage/
 tmp/
 temp/
 pnpm-lock.yaml
+examples/wrappers/*.sh
+examples/wrappers/*.ps1
