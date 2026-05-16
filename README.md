@@ -20,7 +20,44 @@ wt ls
 
 ## Config
 
-Put `worktree.yaml` at the repo root. The spike supports repo-local config, copy entries, and setup steps.
+Put `worktree.yaml` at the repo root. Create it manually, for example:
+
+```sh
+cat > worktree.yaml <<'YAML'
+git:
+  remote: origin
+  baseBranch: origin/main
+
+location:
+  root: ../my-repo-worktrees
+
+branch:
+  prefix: ""
+
+copy:
+  - .env.example
+  - from:
+      - .env
+      - .env.local
+    to: .env
+    optional: true
+
+setup:
+  - pnpm install
+  - name: build
+    command: pnpm
+    args: [build]
+YAML
+```
+
+Shorthand is allowed too:
+
+```yaml
+copy:
+  - .env.example
+setup:
+  - pnpm install
+```
 
 ## JSON / wrapper contract
 
