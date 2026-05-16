@@ -36,5 +36,7 @@ export function printResult(result: CliResult, json: boolean): number {
 }
 
 export function printHelp(): void {
-  process.stdout.write(`Usage: wt [options] [command] [label]\n\nCommands:\n  create   Create a new worktree\n  setup    Re-run copy/setup against the current worktree\n  list     List worktrees\n  ls       Alias for list\n\nOptions:\n  --json   Emit machine-readable JSON\n  --help   Show this help\n`);
+  process.stdout.write(
+    `Usage: wt [options] [command] [label]\n\nCommands:\n  create   Create a new worktree\n  setup    Re-run copy/setup against the current worktree\n  list     List worktrees\n  ls       Alias for list\n\nOptions:\n  --json   Emit machine-readable JSON\n  --help   Show this help\n`,
+  );
 }

@@ -9,13 +9,24 @@
   "packageManager": "pnpm@11.1.1",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "verify": "pnpm run format:check && pnpm run typecheck && pnpm run lint && pnpm test",
     "test": "pnpm run build && node ./scripts/run-tests.js"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^24.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.59.3",
+    "@typescript-eslint/parser": "^8.59.3",
+    "eslint": "^10.3.0",
+    "globals": "^17.6.0",
+    "prettier": "^3.8.3",
     "typescript": "^5.8.0"
   }
 }

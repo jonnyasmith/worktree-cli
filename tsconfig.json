@@ -7,7 +7,6 @@
     "outDir": "dist",
     "strict": true,
     "noEmitOnError": true,
-    "esModuleInterop": false,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "resolveJsonModule": false,

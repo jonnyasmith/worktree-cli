@@ -8,7 +8,12 @@ import { printHelp, printResult, type CliResult } from './output/result.js';
 
 type Invocation =
   | { kind: 'help'; json: boolean }
-  | { kind: 'command'; json: boolean; command: 'create' | 'setup' | 'list'; args: string[] };
+  | {
+      kind: 'command';
+      json: boolean;
+      command: 'create' | 'setup' | 'list';
+      args: string[];
+    };
 
 export function parseInvocation(argv: string[]): Invocation {
   let json = false;
@@ -49,7 +54,9 @@ export function parseInvocation(argv: string[]): Invocation {
   return { kind: 'command', json, command: 'create', args: positionals };
 }
 
-function dispatch(invocation: Extract<Invocation, { kind: 'command' }>): CliResult {
+function dispatch(
+  invocation: Extract<Invocation, { kind: 'command' }>,
+): CliResult {
   switch (invocation.command) {
     case 'create':
       return runCreate(invocation.args);
