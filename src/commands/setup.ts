@@ -1,4 +1,5 @@
 import { loadWorktreeConfig } from '../config/index.js';
+import { ConfigError } from '../config/errors.js';
 import { copyWorktreeConfig } from '../copy/index.js';
 import { CopyError } from '../copy/errors.js';
 import { GitError } from '../git/errors.js';
@@ -10,6 +11,17 @@ type SetupOptions = {
 };
 
 function toErrorResult(error: unknown): CliResult {
+  if (error instanceof ConfigError) {
+    return {
+      ok: false,
+      command: 'setup',
+      code: error.code,
+      message: error.message,
+      ...(error.filePath === undefined ? {} : { filePath: error.filePath }),
+      ...(error.path === undefined ? {} : { path: error.path }),
+    };
+  }
+
   if (error instanceof CopyError || error instanceof GitError) {
     return {
       ok: false,

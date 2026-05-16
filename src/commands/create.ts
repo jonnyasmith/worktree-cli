@@ -4,6 +4,7 @@ import {
   loadWorktreeConfig,
   resolveWorktreeConfigPaths,
 } from '../config/index.js';
+import { ConfigError } from '../config/errors.js';
 import { copyWorktreeConfig } from '../copy/index.js';
 import { CopyError } from '../copy/errors.js';
 import { GitError } from '../git/errors.js';
@@ -49,6 +50,17 @@ class CreateError extends Error {
 }
 
 function toErrorResult(error: unknown): CliResult {
+  if (error instanceof ConfigError) {
+    return {
+      ok: false,
+      command: 'create',
+      code: error.code,
+      message: error.message,
+      ...(error.filePath === undefined ? {} : { filePath: error.filePath }),
+      ...(error.path === undefined ? {} : { path: error.path }),
+    };
+  }
+
   if (error instanceof CreateError || error instanceof GitError) {
     const worktreePath =
       error instanceof CreateError ? error.worktreePath : undefined;

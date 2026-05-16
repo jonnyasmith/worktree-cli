@@ -3,10 +3,11 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { resolveWorktreeConfigPaths } from '../config/index.js';
 import type {
   ResolveWorktreeConfigPathsContext,
@@ -123,6 +124,39 @@ function copyFileEntry(options: {
   }
 }
 
+function resolveRealDirectoryPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch (error) {
+    throw new CopyError(
+      'COPY_FAILED',
+      `Failed to resolve copy source '${path}'.`,
+      {
+        cause: error,
+      },
+    );
+  }
+}
+
+function isSameOrNestedPath(candidate: string, root: string): boolean {
+  const normalizedCandidate = resolve(candidate);
+  const normalizedRoot = resolve(root);
+
+  if (process.platform === 'win32') {
+    const candidateLower = normalizedCandidate.toLowerCase();
+    const rootLower = normalizedRoot.toLowerCase();
+    return (
+      candidateLower === rootLower ||
+      candidateLower.startsWith(`${rootLower}${sep}`)
+    );
+  }
+
+  return (
+    normalizedCandidate === normalizedRoot ||
+    normalizedCandidate.startsWith(`${normalizedRoot}${sep}`)
+  );
+}
+
 function copyDirectoryEntry(options: {
   source: string;
   target: string;
@@ -130,10 +164,30 @@ function copyDirectoryEntry(options: {
   exclude: string[];
   dryRun: boolean;
   relativePrefix: string;
+  ancestorRealPaths: Set<string>;
+  blockedPaths: Set<string>;
 }): void {
   if (samePath(options.source, options.target)) {
     return;
   }
+
+  const sourceRealPath = resolveRealDirectoryPath(options.source);
+  if (options.ancestorRealPaths.has(sourceRealPath)) {
+    throw new CopyError(
+      'COPY_SYMLINK_CYCLE',
+      `Detected a symlink cycle while copying directory '${options.source}'.`,
+      {
+        hint: 'Remove cyclic symlinks from the source tree.',
+      },
+    );
+  }
+
+  const ancestorRealPaths = new Set(options.ancestorRealPaths);
+  ancestorRealPaths.add(sourceRealPath);
+
+  const targetPath = resolve(options.target);
+  const blockedPaths = new Set(options.blockedPaths);
+  blockedPaths.add(targetPath);
 
   if (existsSync(options.target)) {
     const destinationStats = statSync(options.target);
@@ -158,7 +212,7 @@ function copyDirectoryEntry(options: {
   const shouldExclude = createExcludeMatcher(options.exclude);
   for (const entry of readdirSync(options.source, { withFileTypes: true })) {
     const sourcePath = join(options.source, entry.name);
-    const targetPath = join(options.target, entry.name);
+    const childTargetPath = join(options.target, entry.name);
     const relativePath = normalizeRelativePath(
       options.relativePrefix.length === 0
         ? entry.name
@@ -169,22 +223,35 @@ function copyDirectoryEntry(options: {
       continue;
     }
 
+    if (entry.isDirectory()) {
+      const sourceRealPath = resolveRealDirectoryPath(sourcePath);
+      if (
+        [...blockedPaths].some((blockedPath) =>
+          isSameOrNestedPath(sourceRealPath, blockedPath),
+        )
+      ) {
+        continue;
+      }
+    }
+
     const sourceStats = statSync(sourcePath);
     if (sourceStats.isDirectory()) {
       copyDirectoryEntry({
         source: sourcePath,
-        target: targetPath,
+        target: childTargetPath,
         overwrite: options.overwrite,
         exclude: options.exclude,
         dryRun: options.dryRun,
         relativePrefix: relativePath,
+        ancestorRealPaths,
+        blockedPaths,
       });
       continue;
     }
 
     copyFileEntry({
       source: sourcePath,
-      target: targetPath,
+      target: childTargetPath,
       overwrite: options.overwrite,
       dryRun: options.dryRun,
     });
@@ -232,6 +299,8 @@ function copyResolvedEntryWithOptions(
       exclude: entry.exclude,
       dryRun: options.dryRun,
       relativePrefix: '',
+      ancestorRealPaths: new Set(),
+      blockedPaths: new Set(),
     });
     return;
   }

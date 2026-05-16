@@ -46,6 +46,8 @@ export type CliErrorResult = {
   message: string;
   hint?: string;
   worktreePath?: string;
+  filePath?: string;
+  path?: string;
 };
 
 export type CliResult = CliSuccessResult | CliErrorResult;
@@ -104,6 +106,12 @@ export function printResult(result: CliResult, json: boolean): number {
   process.stderr.write(`error [${result.code}]: ${result.message}\n`);
   if (result.worktreePath) {
     process.stderr.write(`path: ${result.worktreePath}\n`);
+  }
+  if (result.filePath) {
+    process.stderr.write(`file: ${result.filePath}\n`);
+  }
+  if (result.path) {
+    process.stderr.write(`config path: ${result.path}\n`);
   }
   if (result.hint) {
     process.stderr.write(`hint: ${result.hint}\n`);

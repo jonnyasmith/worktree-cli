@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -22,6 +23,44 @@ import {
 function writeConfig(repoRoot: string, contents: string) {
   writeFileSync(join(repoRoot, 'worktree.yaml'), contents);
 }
+
+test('wt create and setup preserve config error details', () => {
+  const repoRoot = makeTempDir('wt-copy-config-error-');
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    writeConfig(repoRoot, 'unknown: value\n');
+
+    const createResult = runCli(
+      ['create', 'broken', 'config', '--json'],
+      repoRoot,
+    );
+    assert.equal(createResult.status, 1, createResult.stderr);
+    const configFilePath = realpathSync(join(repoRoot, 'worktree.yaml'));
+    assert.deepEqual(parseJson(createResult.stdout), {
+      ok: false,
+      command: 'create',
+      code: 'CONFIG_UNKNOWN_KEY',
+      message: "Unknown configuration key 'unknown' in worktree.yaml.",
+      filePath: configFilePath,
+      path: 'unknown',
+    });
+
+    const setupResult = runCli(['setup', '--json'], repoRoot);
+    assert.equal(setupResult.status, 1, setupResult.stderr);
+    assert.deepEqual(parseJson(setupResult.stdout), {
+      ok: false,
+      command: 'setup',
+      code: 'CONFIG_UNKNOWN_KEY',
+      message: "Unknown configuration key 'unknown' in worktree.yaml.",
+      filePath: configFilePath,
+      path: 'unknown',
+    });
+  } finally {
+    cleanup([repoRoot]);
+  }
+});
 
 test('wt create copies files, directories, fallback sources, excludes, optional sources, and symlinks', () => {
   const repoRoot = makeTempDir('wt-copy-create-');
@@ -118,6 +157,45 @@ test('wt create copies files, directories, fallback sources, excludes, optional 
     assert.equal(existsSync(join(parsed.createdPath, 'optional.txt')), false);
   } finally {
     cleanup([repoRoot, remotePath]);
+  }
+});
+
+test('wt setup fails on symlink cycles while copying directories', () => {
+  const repoRoot = makeTempDir('wt-copy-cycle-');
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    writeConfig(
+      repoRoot,
+      ['copy:', '  - from: loopdir', '    to: copied'].join('\n'),
+    );
+
+    mkdirSync(join(repoRoot, 'loopdir'), { recursive: true });
+    const loopPath = join(repoRoot, 'loopdir', 'up');
+    if (process.platform === 'win32') {
+      symlinkSync('..', loopPath, 'junction');
+    } else {
+      symlinkSync('..', loopPath);
+    }
+
+    const result = runCli(['setup', '--json'], repoRoot);
+
+    assert.equal(result.status, 1, result.stderr);
+    const parsed = parseJson(result.stdout) as {
+      ok: boolean;
+      command: string;
+      code: string;
+      message: string;
+    };
+
+    assert.equal(parsed.ok, false);
+    assert.equal(parsed.command, 'setup');
+    assert.equal(parsed.code, 'COPY_SYMLINK_CYCLE');
+    assert.match(parsed.message, /symlink cycle/i);
+    assert.match(parsed.message, /loopdir[\\/]up/);
+  } finally {
+    cleanup([repoRoot]);
   }
 });
 

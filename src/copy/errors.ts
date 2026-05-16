@@ -1,6 +1,7 @@
 export type CopyErrorCode =
   | 'COPY_SOURCE_NOT_FOUND'
   | 'COPY_TARGET_CONFLICT'
+  | 'COPY_SYMLINK_CYCLE'
   | 'COPY_FAILED';
 
 export class CopyError extends Error {
