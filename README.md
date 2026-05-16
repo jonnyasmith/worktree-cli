@@ -26,4 +26,4 @@ Put `worktree.yaml` at the repo root. The spike supports repo-local config, copy
 
 `wt create ... --json` returns a stable `createdPath` field for shell wrappers.
 
-See `examples/wrappers/` for bash, zsh, and PowerShell snippets that auto-`cd` after create.
+Source a wrapper from `examples/wrappers/` to make `wt ...` auto-`cd` after create, while keeping `help`, `list`, and `setup` output unchanged.

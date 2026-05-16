@@ -68,6 +68,23 @@ function branchExists(repoRoot: string, branch: string): boolean {
   return refExists(repoRoot, `refs/heads/${branch}`);
 }
 
+function readRemotes(repoRoot: string): string[] {
+  const output = tryRunGit(['remote'], repoRoot);
+  if (output === null || output.length === 0) {
+    return [];
+  }
+
+  return output.split(/\r?\n/u).filter((remote) => remote.length > 0);
+}
+
+function resolveLocalBaseRef(repoRoot: string): string {
+  const branch = tryRunGit(
+    ['symbolic-ref', '--quiet', '--short', 'HEAD'],
+    repoRoot,
+  );
+  return branch ?? 'HEAD';
+}
+
 function inferRemoteFromRef(repoRoot: string, ref: string): string | undefined {
   if (ref.startsWith('refs/')) {
     return undefined;
@@ -201,10 +218,7 @@ function resolveBaseReference(options: {
   }
 
   if (!options.remote) {
-    throw new GitError('REMOTE_NOT_FOUND', 'No git remotes are configured.', {
-      repoRoot: options.repoRoot,
-      hint: 'Add a remote or configure git.remote in worktree.yaml.',
-    });
+    return resolveLocalBaseRef(options.repoRoot);
   }
 
   try {
@@ -249,14 +263,22 @@ export function planCreateWorktree(
 
   const preferredRemote = request.remote ?? config.git.remote;
   const baseRefInput = request.base ?? config.git.baseBranch;
+  const remotes = readRemotes(repo.repoRoot);
   const remoteName =
     baseRefInput === undefined
-      ? resolveGitRemoteName({ repoRoot: repo.repoRoot, preferredRemote })
+      ? remotes.length === 0
+        ? undefined
+        : resolveGitRemoteName({ repoRoot: repo.repoRoot, preferredRemote })
       : !refExists(repo.repoRoot, baseRefInput) &&
           request.fetch &&
           !request.dryRun
         ? (inferRemoteFromRef(repo.repoRoot, baseRefInput) ??
-          resolveGitRemoteName({ repoRoot: repo.repoRoot, preferredRemote }))
+          (remotes.length === 0
+            ? undefined
+            : resolveGitRemoteName({
+                repoRoot: repo.repoRoot,
+                preferredRemote,
+              })))
         : undefined;
 
   const baseRef = resolveBaseReference({

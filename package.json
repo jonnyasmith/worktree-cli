@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "bin": {
-    "wt": "dist/cli.js"
+    "wt": "dist/cli.js",
+    "worktree": "dist/cli.js"
   },
   "packageManager": "pnpm@11.1.1",
   "scripts": {

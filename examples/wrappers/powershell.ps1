@@ -1,10 +1,11 @@
-function worktree {
+function wt {
   param(
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]] $Args
   )
 
-  $json = & wt @Args --json
+  $exe = (Get-Command wt -CommandType Application).Source
+  $json = & $exe @Args --json
   if ($LASTEXITCODE -ne 0) {
     $json | Write-Error
     return $LASTEXITCODE
@@ -15,3 +16,5 @@ function worktree {
     Set-Location -LiteralPath $result.createdPath
   }
 }
+
+Set-Alias worktree wt

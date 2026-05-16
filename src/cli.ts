@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runCreate } from './commands/create.js';
 import { runList } from './commands/list.js';
 import { runSetup } from './commands/setup.js';
@@ -107,7 +108,14 @@ const isDirectExecution = (() => {
     return false;
   }
 
-  return import.meta.url === pathToFileURL(resolve(entry)).href;
+  try {
+    return (
+      realpathSync(fileURLToPath(import.meta.url)) ===
+      realpathSync(resolve(entry))
+    );
+  } catch {
+    return import.meta.url === pathToFileURL(resolve(entry)).href;
+  }
 })();
 
 if (isDirectExecution) {

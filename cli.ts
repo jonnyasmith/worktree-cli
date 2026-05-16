@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { main as runMain } from './src/cli.js';
 
@@ -11,7 +12,14 @@ const isDirectExecution = (() => {
     return false;
   }
 
-  return import.meta.url === pathToFileURL(resolve(entry)).href;
+  try {
+    return (
+      realpathSync(fileURLToPath(import.meta.url)) ===
+      realpathSync(resolve(entry))
+    );
+  } catch {
+    return import.meta.url === pathToFileURL(resolve(entry)).href;
+  }
 })();
 
 if (isDirectExecution) {

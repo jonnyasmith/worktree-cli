@@ -1,6 +1,7 @@
 # Wrapper examples
 
-These snippets consume `wt ... --json`, inspect `command`, and `cd` only after successful create.
+Source one of these snippets to make `wt ...` auto-`cd` after a successful create.
+They preserve normal output for `help`, `list`, and `setup`, and only use JSON on create.
 
 - `bash.sh`
 - `zsh.sh`

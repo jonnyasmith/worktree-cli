@@ -76,6 +76,65 @@ test('wt create creates a new worktree from the repo root', () => {
   }
 });
 
+test('wt create falls back to the current local branch when no remotes exist', () => {
+  const repoRoot = makeTempDir('wt-create-local-branch-');
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+
+    const result = runCli(['create', 'local', 'branch', '--json'], repoRoot);
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as {
+      ok: boolean;
+      branch: string;
+      baseRef: string;
+      createdPath: string;
+    };
+
+    const expectedPath = expectedWorktreePath(repoRoot, 'local-branch');
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.branch, 'local-branch');
+    assert.equal(parsed.baseRef, 'main');
+    assert.equal(parsed.createdPath, expectedPath);
+    assert.equal(existsSync(expectedPath), true);
+  } finally {
+    cleanup([repoRoot]);
+  }
+});
+
+test('wt create falls back to HEAD when no remotes exist and HEAD is detached', () => {
+  const repoRoot = makeTempDir('wt-create-detached-head-');
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    runGit(['checkout', '--detach'], repoRoot);
+
+    const result = runCli(['create', 'detached', 'branch', '--json'], repoRoot);
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as {
+      ok: boolean;
+      branch: string;
+      baseRef: string;
+      createdPath: string;
+    };
+
+    const expectedPath = expectedWorktreePath(repoRoot, 'detached-branch');
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.branch, 'detached-branch');
+    assert.equal(parsed.baseRef, 'HEAD');
+    assert.equal(parsed.createdPath, expectedPath);
+    assert.equal(existsSync(expectedPath), true);
+  } finally {
+    cleanup([repoRoot]);
+  }
+});
+
 test('wt my new worktree dispatches to create mode from a nested directory', () => {
   const repoRoot = makeTempDir('wt-create-nested-');
   const nestedDir = join(repoRoot, 'nested', 'path');
