@@ -1,5 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
@@ -51,4 +54,24 @@ test('wt create without a label emits a JSON error', () => {
     code: 'USAGE_ERROR',
     message: 'create requires a label',
   });
+});
+
+test('wt still runs when the entrypoint is invoked through a symlink', () => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'wt-cli-symlink-'));
+  const symlinkPath = join(tempDir, 'wt.js');
+  const cliPath = fileURLToPath(new URL('../cli.js', import.meta.url));
+
+  try {
+    symlinkSync(cliPath, symlinkPath);
+
+    const result = spawnSync(process.execPath, [symlinkPath, '--help'], {
+      encoding: 'utf8',
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Usage:/);
+    assert.match(result.stdout, /create/);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });
