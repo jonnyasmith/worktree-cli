@@ -46,6 +46,32 @@ export function runCli(args: string[], cwd?: string) {
   return runCommand(process.execPath, [cliPath, ...args], { cwd });
 }
 
+export function initBareGitRepo(repoPath: string) {
+  const initResult = runCommand('git', ['init', '--bare', repoPath]);
+  assert.equal(initResult.status, 0, initResult.stderr);
+}
+
+export function prepareOriginRemote(
+  repoPath: string,
+  options: { branch?: string; fetch?: boolean } = {},
+) {
+  const branch = options.branch ?? 'main';
+  const remotePath = makeTempDir('wt-origin-');
+  initBareGitRepo(remotePath);
+  runGit(['remote', 'add', 'origin', remotePath], repoPath);
+  runGit(['push', 'origin', branch], repoPath);
+
+  if (options.fetch ?? true) {
+    runGit(['fetch', 'origin'], repoPath);
+  } else {
+    runCommand('git', ['update-ref', '-d', `refs/remotes/origin/${branch}`], {
+      cwd: repoPath,
+    });
+  }
+
+  return remotePath;
+}
+
 export function parseJson(stdout: string) {
   return JSON.parse(stdout.trim()) as unknown;
 }

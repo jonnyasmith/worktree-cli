@@ -14,7 +14,12 @@ export type CreateCliSuccessResult = {
   ok: true;
   command: 'create';
   message: string;
-  label?: string;
+  label: string;
+  repoRoot: string;
+  worktreePath: string;
+  createdPath: string;
+  branch: string;
+  baseRef: string;
 };
 
 export type SetupCliSuccessResult = {

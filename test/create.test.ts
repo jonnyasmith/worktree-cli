@@ -1,0 +1,341 @@
+import { strict as assert } from 'node:assert';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { test } from 'node:test';
+import {
+  cleanup,
+  commitFile,
+  createLinkedWorktree,
+  initBareGitRepo,
+  initGitRepo,
+  makeTempDir,
+  parseJson,
+  prepareOriginRemote,
+  runCli,
+  runCommand,
+  runGit,
+} from './helpers.js';
+
+function expectedWorktreePath(repoRoot: string, slug: string) {
+  const canonicalRepoRoot = realpathSync(repoRoot);
+  const worktreeRoot = join(
+    dirname(canonicalRepoRoot),
+    `${basename(canonicalRepoRoot)}-worktrees`,
+  );
+  return join(worktreeRoot, slug);
+}
+
+test('wt create creates a new worktree from the repo root', () => {
+  const repoRoot = makeTempDir('wt-create-root-');
+  let remotePath = '';
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    remotePath = prepareOriginRemote(repoRoot, { fetch: true });
+
+    const result = runCli(
+      ['create', 'my', 'new', 'worktree', '--json'],
+      repoRoot,
+    );
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as {
+      ok: boolean;
+      command: string;
+      repoRoot: string;
+      worktreePath: string;
+      createdPath: string;
+      branch: string;
+      baseRef: string;
+      message: string;
+    };
+
+    const expectedPath = expectedWorktreePath(repoRoot, 'my-new-worktree');
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.command, 'create');
+    assert.equal(parsed.repoRoot, realpathSync(repoRoot));
+    assert.equal(parsed.worktreePath, expectedPath);
+    assert.equal(parsed.createdPath, expectedPath);
+    assert.equal(parsed.branch, 'my-new-worktree');
+    assert.equal(parsed.baseRef, 'origin/main');
+    assert.match(parsed.message, /my-new-worktree/);
+    assert.equal(existsSync(expectedPath), true);
+    assert.equal(existsSync(dirname(expectedPath)), true);
+    assert.equal(
+      runCommand(
+        'git',
+        ['rev-parse', '--verify', '--quiet', 'refs/heads/my-new-worktree'],
+        { cwd: repoRoot },
+      ).status,
+      0,
+    );
+  } finally {
+    cleanup([repoRoot, remotePath]);
+  }
+});
+
+test('wt my new worktree dispatches to create mode from a nested directory', () => {
+  const repoRoot = makeTempDir('wt-create-nested-');
+  const nestedDir = join(repoRoot, 'nested', 'path');
+  let remotePath = '';
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    remotePath = prepareOriginRemote(repoRoot, { fetch: true });
+    mkdirSync(nestedDir, { recursive: true });
+
+    const result = runCli(['my', 'new', 'worktree', '--json'], nestedDir);
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as {
+      ok: boolean;
+      command: string;
+      branch: string;
+      createdPath: string;
+    };
+
+    const expectedPath = expectedWorktreePath(repoRoot, 'my-new-worktree');
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.command, 'create');
+    assert.equal(parsed.branch, 'my-new-worktree');
+    assert.equal(parsed.createdPath, expectedPath);
+  } finally {
+    cleanup([repoRoot, remotePath]);
+  }
+});
+
+test('wt create --dry-run validates without changing git state', () => {
+  const repoRoot = makeTempDir('wt-create-dry-run-');
+  let remotePath = '';
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    remotePath = prepareOriginRemote(repoRoot, { fetch: true });
+
+    const result = runCli(
+      ['create', 'dry', 'run', '--dry-run', '--json'],
+      repoRoot,
+    );
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as {
+      ok: boolean;
+      command: string;
+      branch: string;
+      createdPath: string;
+    };
+
+    const expectedPath = expectedWorktreePath(repoRoot, 'dry-run');
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.command, 'create');
+    assert.equal(parsed.branch, 'dry-run');
+    assert.equal(parsed.createdPath, expectedPath);
+    assert.equal(existsSync(expectedPath), false);
+    assert.equal(existsSync(dirname(expectedPath)), false);
+    assert.notEqual(
+      runCommand(
+        'git',
+        ['rev-parse', '--verify', '--quiet', 'refs/heads/dry-run'],
+        { cwd: repoRoot },
+      ).status,
+      0,
+    );
+  } finally {
+    cleanup([repoRoot, remotePath]);
+  }
+});
+
+test('wt create supports --auto-suffix when the label collides', () => {
+  const repoRoot = makeTempDir('wt-create-suffix-');
+  let remotePath = '';
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    remotePath = prepareOriginRemote(repoRoot, { fetch: true });
+
+    const first = runCli(['create', 'duplicate', '--json'], repoRoot);
+    assert.equal(first.status, 0, first.stderr);
+
+    const second = runCli(
+      ['create', 'duplicate', '--auto-suffix', '--json'],
+      repoRoot,
+    );
+    assert.equal(second.status, 0, second.stderr);
+    const parsed = parseJson(second.stdout) as {
+      ok: boolean;
+      branch: string;
+      createdPath: string;
+    };
+
+    const expectedPath = expectedWorktreePath(repoRoot, 'duplicate-1');
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.branch, 'duplicate-1');
+    assert.equal(parsed.createdPath, expectedPath);
+    assert.equal(existsSync(expectedPath), true);
+  } finally {
+    cleanup([repoRoot, remotePath]);
+  }
+});
+
+test('wt create retries base ref resolution after --fetch', () => {
+  const repoRoot = makeTempDir('wt-create-fetch-');
+  let remotePath = '';
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    remotePath = prepareOriginRemote(repoRoot, { fetch: false });
+
+    const missing = runCli(
+      ['create', 'missing', 'base', '--base', 'origin/main', '--json'],
+      repoRoot,
+    );
+
+    assert.equal(missing.status, 1);
+    assert.deepEqual(parseJson(missing.stdout), {
+      ok: false,
+      command: 'create',
+      code: 'BASE_REF_NOT_FOUND',
+      message: "Resolved base ref 'origin/main' does not exist locally.",
+      hint: 'Run with --fetch or update worktree.yaml.',
+    });
+
+    const fetched = runCli(
+      [
+        'create',
+        'fetched',
+        'base',
+        '--base',
+        'origin/main',
+        '--fetch',
+        '--json',
+      ],
+      repoRoot,
+    );
+
+    assert.equal(fetched.status, 0, fetched.stderr);
+    const parsed = parseJson(fetched.stdout) as {
+      ok: boolean;
+      branch: string;
+      baseRef: string;
+      createdPath: string;
+    };
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.branch, 'fetched-base');
+    assert.equal(parsed.baseRef, 'origin/main');
+    assert.equal(
+      parsed.createdPath,
+      expectedWorktreePath(repoRoot, 'fetched-base'),
+    );
+  } finally {
+    cleanup([repoRoot, remotePath]);
+  }
+});
+
+test('wt create fetches an explicit remote-tracking base ref from that remote', () => {
+  const repoRoot = makeTempDir('wt-create-explicit-fetch-');
+  let originPath = '';
+  let upstreamPath = '';
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    originPath = prepareOriginRemote(repoRoot, { fetch: false });
+
+    upstreamPath = makeTempDir('wt-upstream-');
+    initBareGitRepo(upstreamPath);
+    runGit(['remote', 'add', 'upstream', upstreamPath], repoRoot);
+    runGit(['push', 'upstream', 'main'], repoRoot);
+
+    writeFileSync(
+      join(repoRoot, 'worktree.yaml'),
+      'git:\n  remote: upstream\n',
+    );
+
+    const result = runCli(
+      [
+        'create',
+        'explicit',
+        'base',
+        '--base',
+        'origin/main',
+        '--fetch',
+        '--json',
+      ],
+      repoRoot,
+    );
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as {
+      ok: boolean;
+      branch: string;
+      baseRef: string;
+      createdPath: string;
+    };
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.branch, 'explicit-base');
+    assert.equal(parsed.baseRef, 'origin/main');
+    assert.equal(
+      parsed.createdPath,
+      expectedWorktreePath(repoRoot, 'explicit-base'),
+    );
+    assert.equal(
+      runCommand(
+        'git',
+        ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main'],
+        { cwd: repoRoot },
+      ).status,
+      0,
+    );
+  } finally {
+    cleanup([repoRoot, originPath, upstreamPath]);
+  }
+});
+
+test('wt create works from an existing linked worktree', () => {
+  const repoRoot = makeTempDir('wt-create-linked-root-');
+  const linkedRoot = makeTempDir('wt-create-linked-worktree-');
+  let remotePath = '';
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    remotePath = prepareOriginRemote(repoRoot, { fetch: true });
+    createLinkedWorktree(repoRoot, linkedRoot, 'feature');
+
+    const result = runCli(
+      ['create', 'linked', 'from', 'worktree', '--json'],
+      linkedRoot,
+    );
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as {
+      ok: boolean;
+      branch: string;
+      createdPath: string;
+    };
+
+    const canonicalLinkedRoot = realpathSync(linkedRoot);
+    const expectedPath = join(
+      dirname(canonicalLinkedRoot),
+      `${basename(canonicalLinkedRoot)}-worktrees`,
+      'linked-from-worktree',
+    );
+
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.branch, 'linked-from-worktree');
+    assert.equal(parsed.createdPath, expectedPath);
+  } finally {
+    cleanup([repoRoot, linkedRoot, remotePath]);
+  }
+});

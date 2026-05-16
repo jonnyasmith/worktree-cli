@@ -83,7 +83,7 @@ function dispatch(
 ): CliResult {
   switch (invocation.command) {
     case 'create':
-      return runCreate(invocation.args);
+      return runCreate(invocation.args, { repoPath: invocation.repoPath });
     case 'setup':
       return runSetup(invocation.args);
     case 'list':

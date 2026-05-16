@@ -30,30 +30,6 @@ test('wt --help works locally', () => {
   assert.match(result.stdout, /list/);
 });
 
-test('wt create foo reaches the create handler', () => {
-  const result = runCli(['create', 'foo', '--json']);
-
-  assert.equal(result.status, 0);
-  assert.deepEqual(parseJson(result.stdout), {
-    ok: true,
-    command: 'create',
-    label: 'foo',
-    message: 'create stub: foo',
-  });
-});
-
-test('wt my new worktree dispatches to create mode', () => {
-  const result = runCli(['my', 'new', 'worktree', '--json']);
-
-  assert.equal(result.status, 0);
-  assert.deepEqual(parseJson(result.stdout), {
-    ok: true,
-    command: 'create',
-    label: 'my new worktree',
-    message: 'create stub: my new worktree',
-  });
-});
-
 test('wt setup reaches the setup handler', () => {
   const result = runCli(['setup', '--json']);
 
