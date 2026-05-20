@@ -1,5 +1,16 @@
+copy:
+  - from:
+      - .env
+      - .env.example
+    to: .env
+    optional: true
+    overwrite: false
+
 setup:
   - pnpm install
   - name: build
     command: pnpm
     args: [build]
+  - name: open
+    command: code-insiders
+    args: [.]
