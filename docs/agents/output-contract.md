@@ -2,7 +2,7 @@
 
 `--json` writes exactly one JSON object to stdout. Human-readable diagnostics go to stderr. Success exits `0`; errors exit non-zero.
 
-Aliases are normalised before dispatch, so result `command` values are always canonical: `create`, `setup`, or `list`.
+Aliases are normalised before dispatch, so result `command` values are always canonical: `create`, `setup`, `list`, or `remove`.
 
 ## Create success
 
@@ -46,13 +46,71 @@ Aliases are normalised before dispatch, so result `command` values are always ca
       "name": "repo",
       "branch": "main",
       "dirty": false,
+      "missing": false,
       "path": "/abs/repo"
     }
   ]
 }
 ```
 
-Each worktree has `type` equal to `primary` or `linked`. `current` identifies the worktree containing the command's working directory; `primary` identifies Git's primary worktree.
+Each worktree has `type` equal to `primary` or `linked`. `current` identifies the worktree containing the command's working directory; `primary` identifies Git's primary worktree. `missing` is `true` when Git still has the worktree registered but its directory is no longer on disk; dirty checks are skipped for missing worktrees and `dirty` is reported as `false`.
+
+## Remove
+
+`remove` reports per-target outcomes rather than a single message. The envelope is the same for full success, partial failure, dry run, and an empty batch; `ok` is `false` — and the exit code non-zero — only when a worktree the caller asked to remove survived. A retained branch is a fact, not a failure.
+
+```json
+{
+  "ok": true,
+  "command": "remove",
+  "message": "Removed 2 of 2 worktree(s); 1 branch(es) retained.",
+  "repoRoot": "/abs/repo",
+  "returnPath": "/abs/repo",
+  "dryRun": false,
+  "outcomes": [
+    {
+      "name": "done",
+      "path": "/abs/repo-worktrees/done",
+      "branch": "done",
+      "removed": true,
+      "branchDeleted": true
+    },
+    {
+      "name": "wip",
+      "path": "/abs/repo-worktrees/wip",
+      "branch": "wip",
+      "removed": false,
+      "branchDeleted": false,
+      "code": "WORKTREE_DIRTY",
+      "message": "Worktree 'wip' has uncommitted changes. Pass --force to remove it anyway."
+    }
+  ]
+}
+```
+
+Fields:
+
+- `returnPath`: the repo root, the stable field shell wrappers `cd` to when the removed worktree contained the shell's working directory. It is distinct from `createdPath`, which is frozen for `create`.
+- `dryRun`: `true` when `--dry-run` was passed. A dry run has the same shape, its `message` begins `Dry run:`, and nothing is changed.
+- `outcomes[].branch`: the branch the worktree held, or `null` for a detached worktree.
+- `outcomes[].removed` / `outcomes[].branchDeleted`: what actually happened (or, under `--dry-run`, what would happen).
+- `outcomes[].code`: absent on a fully clean outcome. Failure codes and retention reasons share one namespace — see the table below.
+- When `ok` is `false`, the top-level `code` is the first surviving target's code.
+
+An empty batch — no linked worktrees, or an interactive session where nothing was ticked — is an ordinary result: the same envelope with `outcomes: []` and exit `0`.
+
+`wt remove` with no targets and either `--json` or a non-interactive stdin is a `USAGE_ERROR`; the interactive picker only opens in a terminal and never writes to stdout.
+
+### Per-target codes
+
+| Code                     | Kind   | Meaning                                                |
+| ------------------------ | ------ | ------------------------------------------------------ |
+| `WORKTREE_DIRTY`         | error  | Uncommitted or untracked changes and no `--force`.     |
+| `REMOVE_FAILED`          | error  | Removal failed outside a more specific case.           |
+| `BRANCH_DELETE_FAILED`   | error  | Worktree removed, branch deletion failed unexpectedly. |
+| `BRANCH_NOT_MERGED`      | reason | Branch retained because it is not provably merged.     |
+| `BRANCH_DETACHED`        | reason | No branch to delete.                                   |
+| `BRANCH_KEPT_BY_REQUEST` | reason | Branch retained because `--keep-branch` was passed.    |
 
 ## Error
 
@@ -79,6 +137,8 @@ Fields:
 
 An unknown verb returns `UNKNOWN_COMMAND`, lists the valid verbs in `message`, and reconstructs the likely `wt create ...` invocation in `hint`. It creates nothing and cannot trigger wrapper auto-`cd` because `command` is absent.
 
+`remove` target-resolution failures — an unknown target, an ambiguous bare name, or the primary worktree — abort the whole invocation with this shape before anything is changed. Execution failures are instead reported per target inside the `remove` envelope above.
+
 ## Error codes
 
 | Code                           | Meaning                                                      |
@@ -103,3 +163,9 @@ An unknown verb returns `UNKNOWN_COMMAND`, lists the valid verbs in `message`, a
 | `SETUP_STEP_FAILED`            | A required setup step failed.                                |
 | `CREATE_FAILED`                | Create failed outside a more specific case.                  |
 | `SETUP_FAILED`                 | Setup failed outside a more specific case.                   |
+| `WORKTREE_NOT_FOUND`           | A remove target matches no worktree.                         |
+| `WORKTREE_AMBIGUOUS`           | A bare remove target matches two linked worktrees.           |
+| `WORKTREE_IS_PRIMARY`          | A remove target is the primary worktree.                     |
+| `WORKTREE_DIRTY`               | Uncommitted or untracked changes and no `--force`.           |
+| `REMOVE_FAILED`                | Removal failed outside a more specific case.                 |
+| `BRANCH_DELETE_FAILED`         | Worktree removed, branch deletion failed unexpectedly.       |

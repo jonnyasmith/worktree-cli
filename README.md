@@ -9,8 +9,10 @@
   which fails with `sh: 1: pnpm: not found` unless a real `pnpm` is on `PATH`.
 - A POSIX shell for string-form `setup:` steps (they run via `spawn(..., { shell: true })`).
 
-No native or compiled dependencies; the only runtime dependency is `yaml`. Windows-only
-branches in the source are case-insensitivity guards behind `process.platform === 'win32'`.
+No native or compiled dependencies; the runtime dependencies are `yaml` and
+`@inquirer/prompts` (the latter loaded only on the interactive `wt remove` path).
+Windows-only branches in the source are case-insensitivity guards behind
+`process.platform === 'win32'`.
 
 ## Quick start
 
@@ -77,7 +79,31 @@ wt create my new worktree --no-setup
 wt setup
 wt list
 wt ls
+wt remove            # interactive picker: tick worktrees, review the plan, confirm
+wt remove my-worktree other-worktree
+wt remove .          # remove the worktree you are standing in
+wt remove my-worktree --dry-run --json
 ```
+
+## Removing worktrees
+
+`wt remove` takes away a worktree and deletes the branch it held, in one act. With no
+arguments in a terminal it opens a multi-select picker: nothing is pre-ticked, Enter shows
+exactly what will happen to each selection, and `y` commits. Named targets (a name as
+`wt list` reports it, or a path) are fully scriptable and honour `--json`.
+
+The rules:
+
+- The primary worktree is never removable.
+- A worktree with uncommitted changes is refused unless you pass `--force`.
+- The branch is deleted only when it is provably merged into its base ref. A branch that
+  landed by squash or rebase is _not_ provably merged; the worktree is still removed and
+  the branch is kept, reported, and exits `0`. Pass `--force-branch` when you are certain,
+  or `--keep-branch` to always keep it.
+- `--force` and `--force-branch` are separate on purpose: one flag never bins both
+  unsaved files and unreachable commits.
+- Registrations whose directory was deleted by hand show up in `wt list` (and the picker)
+  as missing, and removing them clears the leftover registration.
 
 ## Config
 
@@ -123,6 +149,8 @@ setup:
 ## JSON / wrapper contract
 
 `wt create ... --json` returns a stable `createdPath` field for shell wrappers.
+`wt remove <target> ... --json` returns `returnPath` — the repo root — so a wrapper can move
+a shell standing in a worktree that no longer exists somewhere that does.
 
 A bare `wt create` cannot change your shell's directory — only the shell can do that. Source a
 wrapper from `examples/wrappers/` (`bash.sh`, `zsh.sh`, `powershell.ps1`) to make `wt create ...`
@@ -141,4 +169,6 @@ rc file is shared across machines. Adjust the path to your clone.
 
 The wrapper defines `wt` as a shell function, so `whence -w wt` reports `function` while
 `whence -p wt` still resolves the shim. It passes `--help`, `list`, `ls`, and `setup` straight
-through, and only parses JSON on create.
+through, and parses JSON on create and on remove with named targets. A bare `wt remove`
+passes through with inherited stdio — capturing stdout is exactly what would stop the
+interactive picker from drawing.

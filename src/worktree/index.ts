@@ -10,3 +10,11 @@ export type {
   SetupWorktreeExecutionResult,
 } from './execute.js';
 export { executeCreateWorktree, executeSetupWorktree } from './execute.js';
+export type {
+  BranchRetentionReason,
+  RemoveTargetOutcome,
+  RemoveTargetPlan,
+  RemoveWorktreesPlan,
+  RemoveWorktreesRequest,
+} from './remove.js';
+export { executeRemoveWorktrees, planRemoveWorktrees } from './remove.js';
