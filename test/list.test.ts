@@ -97,6 +97,7 @@ test('wt list skips dirty checks for prunable worktrees', () => {
         name: string;
         branch: string;
         dirty: boolean;
+        missing: boolean;
         path: string;
       }>;
     };
@@ -114,6 +115,12 @@ test('wt list skips dirty checks for prunable worktrees', () => {
     );
     assert(prunable);
     assert.equal(prunable?.dirty, false);
+    assert.equal(prunable?.missing, true);
+
+    const primary = parsed.worktrees.find(
+      (worktree) => worktree.path === canonicalRepoRoot,
+    );
+    assert.equal(primary?.missing, false);
   } finally {
     cleanup([repoRoot, linkedRoot]);
   }

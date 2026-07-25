@@ -31,6 +31,8 @@ test('wt --help lists verbs and aliases', () => {
   assert.match(result.stdout, /create \(c\)/);
   assert.match(result.stdout, /setup \(s\)/);
   assert.match(result.stdout, /list \(ls\)/);
+  assert.match(result.stdout, /remove/);
+  assert.match(result.stdout, /--force-branch/);
 });
 
 test('wt setup reaches the setup handler', () => {
@@ -113,7 +115,7 @@ for (const [name, args, token, hint] of [
     assert.deepEqual(parseJson(result.stdout), {
       ok: false,
       code: 'UNKNOWN_COMMAND',
-      message: `Unknown command '${token}'. Valid commands: create, setup, list.`,
+      message: `Unknown command '${token}'. Valid commands: create, setup, list, remove.`,
       hint,
     });
   });

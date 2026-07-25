@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { detectGitRepository } from './repo.js';
 import { runGit, tryRunGit } from './exec.js';
@@ -10,6 +10,7 @@ export type GitWorktreeSummary = {
   name: string;
   branch: string;
   dirty: boolean;
+  missing: boolean;
   path: string;
 };
 
@@ -18,6 +19,7 @@ type WorktreeRecord = {
   branch?: string;
   detached?: boolean;
   bare?: boolean;
+  prunable?: boolean;
 };
 
 function samePath(left: string, right: string): boolean {
@@ -62,6 +64,8 @@ function parseWorktreeRecords(output: string): WorktreeRecord[] {
       current.detached = true;
     } else if (line === 'bare') {
       current.bare = true;
+    } else if (line === 'prunable' || line.startsWith('prunable ')) {
+      current.prunable = true;
     }
   }
 
@@ -117,6 +121,7 @@ export function listGitWorktrees(
     })();
     const current = samePath(path, repo.currentWorktreeRoot);
     const primary = index === 0;
+    const missing = record.prunable === true || !existsSync(path);
 
     return {
       current,
@@ -124,7 +129,8 @@ export function listGitWorktrees(
       type: primary ? 'primary' : 'linked',
       name: basename(path),
       branch: normalizeBranch(record),
-      dirty: getDirtyStatus(path),
+      dirty: missing ? false : getDirtyStatus(path),
+      missing,
       path,
     };
   });

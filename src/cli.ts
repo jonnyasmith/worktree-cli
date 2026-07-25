@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runCreate } from './commands/create.js';
 import { runList } from './commands/list.js';
+import { runRemove } from './commands/remove.js';
 import { runSetup } from './commands/setup.js';
 import {
   printHelp,
@@ -16,7 +17,7 @@ type CommandInvocation = {
   kind: 'command';
   json: boolean;
   repoPath?: string;
-  command: 'create' | 'setup' | 'list';
+  command: 'create' | 'setup' | 'list' | 'remove';
   args: string[];
 };
 
@@ -95,6 +96,14 @@ export function parseInvocation(argv: string[]): Invocation {
         args: rest,
         repoPath,
       };
+    case 'remove':
+      return {
+        kind: 'command',
+        json,
+        command: 'remove',
+        args: rest,
+        repoPath,
+      };
     default:
       return {
         kind: 'error',
@@ -102,7 +111,7 @@ export function parseInvocation(argv: string[]): Invocation {
         result: {
           ok: false,
           code: 'UNKNOWN_COMMAND',
-          message: `Unknown command '${first}'. Valid commands: create, setup, list.`,
+          message: `Unknown command '${first}'. Valid commands: create, setup, list, remove.`,
           hint: `wt create${repoPath === undefined ? '' : ` --repo ${repoPath}`} ${positionals.join(' ')}`,
         },
       };
@@ -117,6 +126,11 @@ async function dispatch(invocation: CommandInvocation): Promise<CliResult> {
       return runSetup(invocation.args, { repoPath: invocation.repoPath });
     case 'list':
       return runList(invocation.args, { repoPath: invocation.repoPath });
+    case 'remove':
+      return runRemove(invocation.args, {
+        repoPath: invocation.repoPath,
+        json: invocation.json,
+      });
   }
 }
 

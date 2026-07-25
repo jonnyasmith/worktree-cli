@@ -1,4 +1,4 @@
-export type CommandName = 'create' | 'setup' | 'list';
+export type CommandName = 'create' | 'setup' | 'list' | 'remove';
 
 export type ListWorktreeResult = {
   current: boolean;
@@ -7,7 +7,29 @@ export type ListWorktreeResult = {
   name: string;
   branch: string;
   dirty: boolean;
+  missing: boolean;
   path: string;
+};
+
+export type RemoveOutcomeResult = {
+  name: string;
+  path: string;
+  branch: string | null;
+  removed: boolean;
+  branchDeleted: boolean;
+  code?: string;
+  message?: string;
+};
+
+export type RemoveCliResult = {
+  ok: boolean;
+  command: 'remove';
+  code?: string;
+  message: string;
+  repoRoot: string;
+  returnPath: string;
+  dryRun: boolean;
+  outcomes: RemoveOutcomeResult[];
 };
 
 export type CreateCliSuccessResult = {
@@ -54,7 +76,7 @@ export type CliErrorResult = CliErrorDetails &
     | { command?: never; code: 'UNKNOWN_COMMAND' }
   );
 
-export type CliResult = CliSuccessResult | CliErrorResult;
+export type CliResult = CliSuccessResult | CliErrorResult | RemoveCliResult;
 
 function padRight(value: string, width: number): string {
   return value.padEnd(width, ' ');
@@ -67,6 +89,7 @@ function formatListResult(worktrees: ListWorktreeResult[]): string {
     worktree.name,
     worktree.branch,
     worktree.dirty ? 'dirty' : 'clean',
+    worktree.missing ? 'missing' : '',
     worktree.path,
   ]);
   const widths = rows.reduce(
@@ -74,12 +97,20 @@ function formatListResult(worktrees: ListWorktreeResult[]): string {
       row.map((value, index) =>
         Math.max(accumulator[index] ?? 0, value.length),
       ),
-    ['CURRENT', 'TYPE', 'NAME', 'BRANCH', 'DIRTY', 'PATH'].map(
+    ['CURRENT', 'TYPE', 'NAME', 'BRANCH', 'DIRTY', 'MISSING', 'PATH'].map(
       (value) => value.length,
     ),
   );
 
-  const header = ['CURRENT', 'TYPE', 'NAME', 'BRANCH', 'DIRTY', 'PATH']
+  const header = [
+    'CURRENT',
+    'TYPE',
+    'NAME',
+    'BRANCH',
+    'DIRTY',
+    'MISSING',
+    'PATH',
+  ]
     .map((value, index) => padRight(value, widths[index] ?? value.length))
     .join('  ');
   const lines = rows.map((row) =>
@@ -91,9 +122,48 @@ function formatListResult(worktrees: ListWorktreeResult[]): string {
   return [header, ...lines].join('\n');
 }
 
+function formatRemoveOutcomeLine(
+  outcome: RemoveOutcomeResult,
+  dryRun: boolean,
+): string {
+  const verb = outcome.removed
+    ? dryRun
+      ? 'would remove'
+      : 'removed'
+    : outcome.code === 'WORKTREE_DIRTY'
+      ? 'blocked'
+      : 'failed';
+  const branchNote =
+    outcome.branch === null
+      ? 'detached'
+      : outcome.branchDeleted
+        ? dryRun
+          ? `branch '${outcome.branch}' would be deleted`
+          : `branch '${outcome.branch}' deleted`
+        : outcome.removed
+          ? `branch '${outcome.branch}' kept (${outcome.code})`
+          : `branch '${outcome.branch}' untouched`;
+  const detail = outcome.message === undefined ? '' : ` — ${outcome.message}`;
+
+  return `${verb}  ${outcome.name}  ${branchNote}${detail}`;
+}
+
+function formatRemoveResult(result: RemoveCliResult): string {
+  const lines = result.outcomes.map((outcome) =>
+    formatRemoveOutcomeLine(outcome, result.dryRun),
+  );
+
+  return [...lines, result.message].join('\n');
+}
+
 export function printResult(result: CliResult, json: boolean): number {
   if (json) {
     process.stdout.write(`${JSON.stringify(result)}\n`);
+    return result.ok ? 0 : 1;
+  }
+
+  if ('outcomes' in result) {
+    process.stdout.write(`${formatRemoveResult(result)}\n`);
     return result.ok ? 0 : 1;
   }
 
@@ -125,6 +195,6 @@ export function printResult(result: CliResult, json: boolean): number {
 
 export function printHelp(): void {
   process.stdout.write(
-    `Usage: wt [options] <command> [args]\n\nCommands:\n  create (c)  Create a new worktree\n  setup (s)   Re-run copy/setup against the current worktree\n  list (ls)   List worktrees\n\nOptions:\n  --repo <path>  Target a repository path\n  --json         Emit machine-readable JSON\n  --help         Show this help\n`,
+    `Usage: wt [options] <command> [args]\n\nCommands:\n  create (c)  Create a new worktree\n  setup (s)   Re-run copy/setup against the current worktree\n  list (ls)   List worktrees\n  remove      Remove worktrees and delete their branches\n\nOptions:\n  --repo <path>  Target a repository path\n  --json         Emit machine-readable JSON\n  --help         Show this help\n\nRemove options:\n  --dry-run       Report what would happen without changing anything\n  --force         Remove a worktree even with uncommitted changes\n  --force-branch  Delete the branch even when it is not provably merged\n  --keep-branch   Never delete the branch\n`,
   );
 }
