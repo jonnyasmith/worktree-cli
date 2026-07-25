@@ -94,6 +94,7 @@ Fields:
 - `dryRun`: `true` when `--dry-run` was passed. A dry run has the same shape, its `message` begins `Dry run:`, and nothing is changed.
 - `outcomes[].branch`: the branch the worktree held, or `null` for a detached worktree.
 - `outcomes[].removed` / `outcomes[].branchDeleted`: what actually happened (or, under `--dry-run`, what would happen).
+- `outcomes[].branchOverridden`: present and `true` only when the user replaced the tool's branch verdict for that target while removing interactively. It says the decision was the user's, in whichever direction; `branchDeleted` and `code` still say what happened.
 - `outcomes[].code`: absent on a fully clean outcome. Failure codes and retention reasons share one namespace — see the table below.
 - When `ok` is `false`, the top-level `code` is the first surviving target's code.
 
@@ -103,14 +104,15 @@ An empty batch — no linked worktrees, or an interactive session where nothing 
 
 ### Per-target codes
 
-| Code                     | Kind   | Meaning                                                |
-| ------------------------ | ------ | ------------------------------------------------------ |
-| `WORKTREE_DIRTY`         | error  | Uncommitted or untracked changes and no `--force`.     |
-| `REMOVE_FAILED`          | error  | Removal failed outside a more specific case.           |
-| `BRANCH_DELETE_FAILED`   | error  | Worktree removed, branch deletion failed unexpectedly. |
-| `BRANCH_NOT_MERGED`      | reason | Branch retained because it is not provably merged.     |
-| `BRANCH_DETACHED`        | reason | No branch to delete.                                   |
-| `BRANCH_KEPT_BY_REQUEST` | reason | Branch retained because `--keep-branch` was passed.    |
+| Code                      | Kind   | Meaning                                                        |
+| ------------------------- | ------ | -------------------------------------------------------------- |
+| `WORKTREE_DIRTY`          | error  | Uncommitted or untracked changes and no `--force`.             |
+| `REMOVE_FAILED`           | error  | Removal failed outside a more specific case.                   |
+| `BRANCH_DELETE_FAILED`    | error  | Worktree removed, branch deletion failed unexpectedly.         |
+| `BRANCH_NOT_MERGED`       | reason | Branch retained because it is not provably merged.             |
+| `BRANCH_DETACHED`         | reason | No branch to delete.                                           |
+| `BRANCH_KEPT_BY_REQUEST`  | reason | Branch retained because `--keep-branch` was passed.            |
+| `BRANCH_KEPT_BY_OVERRIDE` | reason | Branch retained because the user overrode a verdict of delete. |
 
 ## Error
 

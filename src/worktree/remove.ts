@@ -11,18 +11,28 @@ import {
 } from '../git/index.js';
 import { WorktreeError } from './errors.js';
 
+/** What happens to a branch: the tool's verdict, or the user's override of it. */
+export type BranchAction = 'delete' | 'retain';
+
 export type RemoveWorktreesRequest = {
   targets: string[];
   force: boolean;
   forceBranch: boolean;
   keepBranch: boolean;
   dryRun: boolean;
+  /**
+   * Per-target replacements for the tool's branch verdict, keyed by resolved
+   * worktree path. Collected interactively; an override wins over
+   * --keep-branch, over --force-branch, and over the merge check.
+   */
+  branchOverrides?: Record<string, BranchAction>;
 };
 
 export type BranchRetentionReason =
   | 'BRANCH_NOT_MERGED'
   | 'BRANCH_DETACHED'
-  | 'BRANCH_KEPT_BY_REQUEST';
+  | 'BRANCH_KEPT_BY_REQUEST'
+  | 'BRANCH_KEPT_BY_OVERRIDE';
 
 export type RemoveTargetPlan = {
   name: string;
@@ -35,8 +45,10 @@ export type RemoveTargetPlan = {
   blockedCode?: 'WORKTREE_DIRTY';
   blockedMessage?: string;
   forceRemoval: boolean;
-  branchAction: 'delete' | 'retain';
+  branchAction: BranchAction;
   branchCode?: BranchRetentionReason;
+  /** True only when the user's override replaced a differing verdict. */
+  branchOverridden: boolean;
 };
 
 export type RemoveWorktreesPlan = {
@@ -53,6 +65,7 @@ export type RemoveTargetOutcome = {
   branch: string | null;
   removed: boolean;
   branchDeleted: boolean;
+  branchOverridden?: true;
   code?: string;
   message?: string;
 };
@@ -177,7 +190,7 @@ function planTarget(
   const branch = worktree.branch === 'detached' ? null : worktree.branch;
   const blocked = worktree.dirty && !request.force;
 
-  const branchCode: BranchRetentionReason | undefined =
+  const verdictCode: BranchRetentionReason | undefined =
     branch === null
       ? 'BRANCH_DETACHED'
       : request.keepBranch
@@ -185,6 +198,19 @@ function planTarget(
         : request.forceBranch || isProvablyMerged(repoRoot, branch, baseRef)
           ? undefined
           : 'BRANCH_NOT_MERGED';
+  const verdict: BranchAction = verdictCode === undefined ? 'delete' : 'retain';
+
+  // A detached worktree has no branch to decide about, so no override applies.
+  const override =
+    branch === null ? undefined : request.branchOverrides?.[worktree.path];
+  const branchOverridden = override !== undefined && override !== verdict;
+  const branchAction = override ?? verdict;
+  const branchCode =
+    branchAction === 'delete'
+      ? undefined
+      : branchOverridden
+        ? 'BRANCH_KEPT_BY_OVERRIDE'
+        : verdictCode;
 
   return {
     name: worktree.name,
@@ -201,7 +227,8 @@ function planTarget(
         }
       : {}),
     forceRemoval: worktree.dirty && request.force,
-    branchAction: branchCode === undefined ? 'delete' : 'retain',
+    branchAction,
+    branchOverridden,
     ...(branchCode === undefined ? {} : { branchCode }),
   };
 }
@@ -259,7 +286,9 @@ function branchOutcome(
             : `Branch '${target.branch}' retained: not provably merged into ${plan.baseRef}.`
           : target.branchCode === 'BRANCH_KEPT_BY_REQUEST'
             ? `Branch '${target.branch}' kept because --keep-branch was passed.`
-            : 'No branch to delete: the worktree was detached.',
+            : target.branchCode === 'BRANCH_KEPT_BY_OVERRIDE'
+              ? `Branch '${target.branch}' kept: you overrode the verdict to delete it.`
+              : 'No branch to delete: the worktree was detached.',
     };
   }
   const branch = target.branch;
@@ -340,6 +369,7 @@ export function executeRemoveWorktrees(
       ...base,
       removed: true,
       ...branchOutcome(plan, target),
+      ...(target.branchOverridden ? { branchOverridden: true as const } : {}),
     };
   });
 }

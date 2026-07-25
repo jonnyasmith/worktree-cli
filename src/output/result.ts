@@ -17,6 +17,7 @@ export type RemoveOutcomeResult = {
   branch: string | null;
   removed: boolean;
   branchDeleted: boolean;
+  branchOverridden?: true;
   code?: string;
   message?: string;
 };

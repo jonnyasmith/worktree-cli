@@ -79,7 +79,7 @@ wt create my new worktree --no-setup
 wt setup
 wt list
 wt ls
-wt remove            # interactive picker: tick worktrees, review the plan, confirm
+wt remove            # interactive: tick worktrees, decide each branch, review the plan, confirm
 wt remove my-worktree other-worktree
 wt remove .          # remove the worktree you are standing in
 wt remove my-worktree --dry-run --json
@@ -88,8 +88,9 @@ wt remove my-worktree --dry-run --json
 ## Removing worktrees
 
 `wt remove` takes away a worktree and deletes the branch it held, in one act. With no
-arguments in a terminal it opens a multi-select picker: nothing is pre-ticked, Enter shows
-exactly what will happen to each selection, and `y` commits. Named targets (a name as
+arguments in a terminal it runs four steps: a multi-select picker with nothing pre-ticked,
+a second checkbox listing the branch verdict reached for each selected worktree that holds
+one, the plan for exactly what will happen, and `y` to commit. Named targets (a name as
 `wt list` reports it, or a path) are fully scriptable and honour `--json`.
 
 The rules:
@@ -100,6 +101,10 @@ The rules:
   landed by squash or rebase is _not_ provably merged; the worktree is still removed and
   the branch is kept, reported, and exits `0`. Pass `--force-branch` when you are certain,
   or `--keep-branch` to always keep it.
+- The interactive branch step is pre-ticked to those verdicts — including whatever
+  `--force-branch` or `--keep-branch` set them to — so Enter changes nothing. Ticking or
+  unticking a branch overrides the verdict for that branch alone, and the plan printed
+  next reflects the override.
 - `--force` and `--force-branch` are separate on purpose: one flag never bins both
   unsaved files and unreachable commits.
 - Registrations whose directory was deleted by hand show up in `wt list` (and the picker)

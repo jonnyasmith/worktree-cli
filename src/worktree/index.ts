@@ -11,6 +11,7 @@ export type {
 } from './execute.js';
 export { executeCreateWorktree, executeSetupWorktree } from './execute.js';
 export type {
+  BranchAction,
   BranchRetentionReason,
   RemoveTargetOutcome,
   RemoveTargetPlan,

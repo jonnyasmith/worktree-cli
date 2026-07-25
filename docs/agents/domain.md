@@ -62,8 +62,16 @@ _Avoid_: Parent branch, source branch, upstream
 A branch whose commits are demonstrably contained in its base ref. The judgement is deliberately conservative: a branch that landed by squash or rebase is not provably merged even though its work is upstream.
 _Avoid_: Merged, stale, done
 
+**Branch verdict**:
+The tool's own judgement about what should happen to a selected worktree's branch, derived from whether the branch is provably merged. It is a default, not a decision.
+_Avoid_: Branch status, recommendation
+
+**Branch override**:
+The user's replacement of a branch verdict, in either direction, made one branch at a time while working through a removal interactively.
+_Avoid_: Force, exception, opt-out
+
 **Retained branch**:
-A branch left in place because it was not provably merged at the moment its worktree was removed.
+A branch left in place when its worktree was removed, either because it was not provably merged or because the user chose to keep it.
 _Avoid_: Orphaned branch, leftover branch
 
 **Plan**:
