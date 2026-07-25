@@ -26,6 +26,32 @@ type Invocation =
   | CommandInvocation
   | { kind: 'error'; json: boolean; result: CliErrorResult };
 
+// Spellings a user reaches for when they mean `remove`. Hinting `create` at
+// these would point the opposite way from the intent (ADR 0003). They are
+// hints only: none of them is an alias, and none of them ever runs.
+const REMOVE_NEAR_MISSES: Record<string, true> = {
+  delete: true,
+  del: true,
+  rm: true,
+  d: true,
+};
+
+function buildUnknownVerbHint(
+  first: string,
+  rest: string[],
+  repoPath: string | undefined,
+): string {
+  const repo = repoPath === undefined ? '' : ` --repo ${repoPath}`;
+
+  if (REMOVE_NEAR_MISSES[first] === true) {
+    return rest.length === 0
+      ? `wt remove${repo}`
+      : `wt remove${repo} ${rest.join(' ')}`;
+  }
+
+  return `wt create${repo} ${first}${rest.length === 0 ? '' : ` ${rest.join(' ')}`}`;
+}
+
 export function parseInvocation(argv: string[]): Invocation {
   let json = false;
   let help = false;
@@ -112,7 +138,7 @@ export function parseInvocation(argv: string[]): Invocation {
           ok: false,
           code: 'UNKNOWN_COMMAND',
           message: `Unknown command '${first}'. Valid commands: create, setup, list, remove.`,
-          hint: `wt create${repoPath === undefined ? '' : ` --repo ${repoPath}`} ${positionals.join(' ')}`,
+          hint: buildUnknownVerbHint(first, rest, repoPath),
         },
       };
   }

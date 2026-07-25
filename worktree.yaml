@@ -11,6 +11,3 @@ setup:
   - name: build
     command: pnpm
     args: [build]
-  - name: open
-    command: code-insiders
-    args: [.]

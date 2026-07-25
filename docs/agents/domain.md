@@ -4,6 +4,20 @@ A repo-scoped command line tool that creates, configures, and removes Git worktr
 
 ## Language
 
+### Grammar
+
+**Verb**:
+The word a user types first to say what they want done. It is always the first bare word of an invocation, and it may be typed in full or as an alias.
+_Avoid_: Subcommand, action word
+
+**Command**:
+The canonical action a verb names, once any alias has been resolved to it. Every result reports the command, never the verb the user happened to type.
+_Avoid_: Operation, task
+
+**Alias**:
+A shorter spelling of a verb that means exactly the command that verb means. A command may have no alias at all.
+_Avoid_: Shortcut, abbreviation
+
 ### Worktrees
 
 **Worktree**:

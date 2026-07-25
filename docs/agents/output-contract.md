@@ -135,7 +135,7 @@ Fields:
 - `filePath`: optional configuration file containing an error.
 - `path`: optional configuration key path containing an error.
 
-An unknown verb returns `UNKNOWN_COMMAND`, lists the valid verbs in `message`, and reconstructs the likely `wt create ...` invocation in `hint`. It creates nothing and cannot trigger wrapper auto-`cd` because `command` is absent.
+An unknown verb returns `UNKNOWN_COMMAND`, lists the valid verbs in `message`, and reconstructs a likely invocation in `hint`. The reconstruction is `wt remove ...` when the unrecognised token is a destructive near-miss (`delete`, `del`, `rm`, `d`) and `wt create ...` otherwise. These spellings are hints only, never aliases: they still error. The invocation creates nothing and cannot trigger wrapper auto-`cd` because `command` is absent.
 
 `remove` target-resolution failures — an unknown target, an ambiguous bare name, or the primary worktree — abort the whole invocation with this shape before anything is changed. Execution failures are instead reported per target inside the `remove` envelope above.
 

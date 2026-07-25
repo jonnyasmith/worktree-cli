@@ -174,7 +174,7 @@ test('wt rejects an unknown verb without changing git worktrees', () => {
       code: 'UNKNOWN_COMMAND',
       message:
         "Unknown command 'delete'. Valid commands: create, setup, list, remove.",
-      hint: 'wt create delete old auth flow',
+      hint: 'wt remove old auth flow',
     });
     assert.equal(runGit(['worktree', 'list', '--porcelain'], repoRoot), before);
   } finally {

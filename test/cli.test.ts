@@ -107,6 +107,26 @@ for (const [name, args, token, hint] of [
     'wt create --repo /tmp/other-repo my worktree',
   ],
   ['undocumented l alias', ['l', '--json'], 'l', 'wt create l'],
+  [
+    'destructive near-miss delete',
+    ['delete', 'my-worktree', '--json'],
+    'delete',
+    'wt remove my-worktree',
+  ],
+  [
+    'destructive near-miss rm',
+    ['rm', 'my-worktree', 'other', '--json'],
+    'rm',
+    'wt remove my-worktree other',
+  ],
+  ['destructive near-miss del', ['del', '--json'], 'del', 'wt remove'],
+  ['destructive near-miss d', ['d', '--json'], 'd', 'wt remove'],
+  [
+    'destructive near-miss after a repo option',
+    ['--repo', '/tmp/other-repo', 'rm', 'my-worktree', '--json'],
+    'rm',
+    'wt remove --repo /tmp/other-repo my-worktree',
+  ],
 ] as const) {
   test(`wt rejects ${name} with a JSON unknown-command error`, () => {
     const result = runCli([...args]);
