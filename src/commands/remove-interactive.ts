@@ -3,6 +3,7 @@ import {
   executeRemoveWorktrees,
   planRemoveWorktrees,
   WorktreeError,
+  type BranchAction,
   type RemoveTargetPlan,
   type RemoveWorktreesPlan,
 } from '../worktree/index.js';
@@ -14,6 +15,29 @@ import {
   type RemoveOptions,
 } from './remove.js';
 
+/** Why the tool reached the verdict it did, shown next to each branch. */
+function formatVerdict(
+  plan: RemoveWorktreesPlan,
+  target: RemoveTargetPlan,
+): string {
+  if (target.branchAction === 'delete') {
+    return plan.request.forceBranch
+      ? 'delete: --force-branch was passed'
+      : `delete: provably merged into ${plan.baseRef}`;
+  }
+
+  switch (target.branchCode) {
+    case 'BRANCH_KEPT_BY_REQUEST':
+      return 'keep: --keep-branch was passed';
+    case 'BRANCH_NOT_MERGED':
+      return plan.baseRef === null
+        ? 'keep: no base ref exists locally to judge it against'
+        : `keep: not provably merged into ${plan.baseRef}`;
+    default:
+      return 'keep';
+  }
+}
+
 function formatPlanLine(target: RemoveTargetPlan): string {
   if (!target.remove) {
     return `  blocked  ${target.name}  ${target.blockedMessage ?? ''}`;
@@ -23,7 +47,9 @@ function formatPlanLine(target: RemoveTargetPlan): string {
     target.branch === null
       ? 'detached; no branch to delete'
       : target.branchAction === 'delete'
-        ? `branch '${target.branch}' will be deleted`
+        ? `branch '${target.branch}' will be deleted${
+            target.branchOverridden ? ' (your override)' : ''
+          }`
         : `branch '${target.branch}' will be kept (${target.branchCode})`;
   const missingNote = target.missing ? ' (missing on disk)' : '';
 
@@ -85,10 +111,47 @@ export async function runInteractiveRemove(
       );
     }
 
-    const plan = planRemoveWorktrees(
+    let plan = planRemoveWorktrees(
       { ...parsed, targets: selection },
       { repoPath: options.repoPath },
     );
+
+    // Branch step: only targets that will actually be removed and hold a
+    // branch are a real decision. Skipped entirely when there is none.
+    const decidable = plan.targets.filter(
+      (target) => target.remove && target.branch !== null,
+    );
+    if (decidable.length > 0) {
+      const ticked = new Set(
+        await checkbox(
+          {
+            message: 'Branches to delete',
+            choices: decidable.map((target) => ({
+              value: target.path,
+              name: `${target.branch}  (${formatVerdict(plan, target)})`,
+              checked: target.branchAction === 'delete',
+            })),
+          },
+          { output: process.stderr },
+        ),
+      );
+
+      // Every decision travels as an override; planTarget is what decides
+      // whether one actually replaced its verdict. Overrides are planning
+      // input, never an edit to a built plan.
+      const branchOverrides: Record<string, BranchAction> = {};
+      for (const target of decidable) {
+        branchOverrides[target.path] = ticked.has(target.path)
+          ? 'delete'
+          : 'retain';
+      }
+
+      plan = planRemoveWorktrees(
+        { ...parsed, targets: selection, branchOverrides },
+        { repoPath: options.repoPath },
+      );
+    }
+
     process.stderr.write(formatPlan(plan));
 
     if (parsed.dryRun) {
@@ -105,7 +168,7 @@ export async function runInteractiveRemove(
 
     return buildRemoveResult(plan, executeRemoveWorktrees(plan));
   } catch (error) {
-    // Ctrl-C during either prompt abandons the run with nothing changed.
+    // Ctrl-C during any prompt abandons the run with nothing changed.
     if (error instanceof Error && error.name === 'ExitPromptError') {
       return buildEmptyRemoveResult(
         primary.path,

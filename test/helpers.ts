@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -110,6 +111,31 @@ export function createLinkedWorktree(
   branch = 'feature',
 ) {
   runGit(['worktree', 'add', '-b', branch, worktreePath, 'HEAD'], repoPath);
+}
+
+/** A repo with one commit, plus an empty sibling root to add worktrees under. */
+export function setupRemovalRepo(prefix: string) {
+  const repoRoot = makeTempDir(`${prefix}-repo-`);
+  const worktreeRoot = makeTempDir(`${prefix}-wt-`);
+  initGitRepo(repoRoot, 'main');
+  commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+  return {
+    repoRoot,
+    worktreeRoot,
+    canonicalRepoRoot: realpathSync(repoRoot),
+  };
+}
+
+export function branchExists(repoPath: string, branch: string): boolean {
+  try {
+    runGit(
+      ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`],
+      repoPath,
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function cleanup(paths: string[]) {
