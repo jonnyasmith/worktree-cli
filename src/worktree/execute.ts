@@ -35,7 +35,15 @@ export async function executeCreateWorktree(
 
   mkdirSync(plan.targetRoot, { recursive: true });
   runGit(
-    ['worktree', 'add', '-b', plan.branch, plan.createdPath, plan.baseRef],
+    [
+      'worktree',
+      'add',
+      '--no-track',
+      '-b',
+      plan.branch,
+      plan.createdPath,
+      plan.baseRef,
+    ],
     plan.repo.repoRoot,
     { repoRoot: plan.repo.repoRoot },
   );

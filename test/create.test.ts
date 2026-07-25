@@ -76,6 +76,29 @@ test('wt create creates a new worktree from the repo root', () => {
   }
 });
 
+test('wt create does not set an upstream tracking branch', () => {
+  const repoRoot = makeTempDir('wt-create-no-upstream-');
+  let remotePath = '';
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    remotePath = prepareOriginRemote(repoRoot, { fetch: true });
+
+    const result = runCli(['create', 'no-upstream', '--json'], repoRoot);
+    assert.equal(result.status, 0, result.stderr);
+
+    const upstream = runCommand(
+      'git',
+      ['rev-parse', '--abbrev-ref', 'no-upstream@{upstream}'],
+      { cwd: repoRoot },
+    );
+    assert.notEqual(upstream.status, 0, 'branch should have no upstream set');
+  } finally {
+    cleanup([repoRoot, remotePath]);
+  }
+});
+
 test('wt create falls back to the current local branch when no remotes exist', () => {
   const repoRoot = makeTempDir('wt-create-local-branch-');
 
