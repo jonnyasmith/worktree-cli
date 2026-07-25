@@ -1,0 +1,65 @@
+# worktree CLI
+
+A repo-scoped command line tool that creates, configures, and removes Git worktrees for a single repository.
+
+## Language
+
+### Worktrees
+
+**Worktree**:
+A checked-out working directory backed by the repository. Exactly one is primary; the rest are linked.
+_Avoid_: Workspace, checkout, clone
+
+**Primary worktree**:
+The repository's original working directory, the one Git itself calls the main working tree. It is never a candidate for removal.
+_Avoid_: Main worktree, root worktree
+
+**Linked worktree**:
+Any worktree other than the primary one. Only linked worktrees are ever removed by the tool.
+_Avoid_: Secondary worktree, child worktree
+
+**Current worktree**:
+The worktree containing the working directory the command was invoked from. It may be the primary or a linked one.
+_Avoid_: Active worktree, this worktree
+
+**Worktree root**:
+The directory that holds a repository's linked worktrees, by default a sibling directory named after the repo.
+_Avoid_: Worktree home, worktrees folder
+
+**Label**:
+The free-text words a user names a new worktree with. The tool derives the directory name and branch name from it.
+_Avoid_: Title, description
+
+### Removal
+
+**Remove**:
+What happens to a worktree: its working directory goes, and Git's registration of it goes with it. Only linked worktrees are ever removed.
+_Avoid_: Delete a worktree, drop, prune
+
+**Delete**:
+What happens to a branch. The `remove` verb removes a worktree and deletes the branch it held, so one invocation covers both acts.
+_Avoid_: Remove a branch, kill
+
+**Base ref**:
+The commit-ish a worktree's branch was created from, such as `origin/main`. It is also the yardstick for judging whether that branch's work has landed.
+_Avoid_: Parent branch, source branch, upstream
+
+**Provably merged**:
+A branch whose commits are demonstrably contained in its base ref. The judgement is deliberately conservative: a branch that landed by squash or rebase is not provably merged even though its work is upstream.
+_Avoid_: Merged, stale, done
+
+**Retained branch**:
+A branch left in place because it was not provably merged at the moment its worktree was removed.
+_Avoid_: Orphaned branch, leftover branch
+
+**Plan**:
+A description of what an invocation will do, decided before anything is changed. Every command forms one, and a destructive command shows it to the user before acting.
+_Avoid_: Preview, dry run, diff
+
+**Selection**:
+The set of worktrees a user has chosen to remove. It is only ever an intent; it becomes a plan before it becomes an outcome.
+_Avoid_: Checked rows, marked worktrees
+
+**Missing worktree**:
+A worktree Git still has registered whose directory is no longer on disk. It is the one case where "no longer needed" is a fact rather than a judgement.
+_Avoid_: Stale worktree, dead worktree, prunable

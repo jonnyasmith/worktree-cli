@@ -8,8 +8,8 @@ Aliases are added only after usage proves them worthwhile. Adding a verb or alia
 
 ## Consequences
 
-Callers pay the small cost of an explicit verb, usually the single-letter `c`, in exchange for stable command meaning. New verbs such as `init`, `open`, or `delete` can be added without changing an invocation that previously created a worktree.
+Callers pay the small cost of an explicit verb, usually the single-letter `c`, in exchange for stable command meaning. New verbs such as `init`, `open`, or `remove` can be added without changing an invocation that previously created a worktree.
 
-Destructive verbs never receive a single-letter alias. In particular, a future `delete` command must not gain `d`; one keystroke must never separate creating a worktree from destroying one.
+Destructive verbs never receive a single-letter alias. The destructive verb is `remove`, mirroring `git worktree remove`, and it takes no alias at all: not `d`, so that one keystroke never separates creating a worktree from destroying one, and not `rm`, which would borrow the muscle memory of a shell command that takes paths and asks nothing.
 
 The parser and shell wrappers must use the same verb and alias set. Unknown verbs must remain non-destructive, return a machine-readable `UNKNOWN_COMMAND` error under `--json`, and omit the result `command` field.
