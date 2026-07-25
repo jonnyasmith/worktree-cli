@@ -72,7 +72,7 @@ rm -f "$PNPM_HOME/bin/wt" "$PNPM_HOME/bin/worktree"
 ## Common flows
 
 ```sh
-wt my new worktree
+wt c my new worktree
 wt create my new worktree --no-setup
 wt setup
 wt list
@@ -125,8 +125,9 @@ setup:
 `wt create ... --json` returns a stable `createdPath` field for shell wrappers.
 
 A bare `wt create` cannot change your shell's directory — only the shell can do that. Source a
-wrapper from `examples/wrappers/` (`bash.sh`, `zsh.sh`, `powershell.ps1`) to make `wt ...`
-auto-`cd` after a successful create, while keeping `help`, `list`, and `setup` output unchanged.
+wrapper from `examples/wrappers/` (`bash.sh`, `zsh.sh`, `powershell.ps1`) to make `wt create ...`
+and `wt c ...` auto-`cd` after a successful create, while keeping `help`, `list`, and `setup`
+output unchanged.
 
 For zsh, add this to `~/.zshrc` _after_ the `pnpm` block that `pnpm setup` wrote:
 

@@ -25,7 +25,7 @@ function expectedWorktreePath(repoRoot: string, slug: string) {
   return join(worktreeRoot, slug);
 }
 
-test('wt create creates a new worktree from the repo root', () => {
+test('wt c creates a new worktree from an unquoted multi-word label', () => {
   const repoRoot = makeTempDir('wt-create-root-');
   let remotePath = '';
 
@@ -34,10 +34,7 @@ test('wt create creates a new worktree from the repo root', () => {
     commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
     remotePath = prepareOriginRemote(repoRoot, { fetch: true });
 
-    const result = runCli(
-      ['create', 'my', 'new', 'worktree', '--json'],
-      repoRoot,
-    );
+    const result = runCli(['c', 'my', 'new', 'worktree', '--json'], repoRoot);
 
     assert.equal(result.status, 0, result.stderr);
     const parsed = parseJson(result.stdout) as {
@@ -158,7 +155,33 @@ test('wt create falls back to HEAD when no remotes exist and HEAD is detached', 
   }
 });
 
-test('wt my new worktree dispatches to create mode from a nested directory', () => {
+test('wt rejects an unknown verb without changing git worktrees', () => {
+  const repoRoot = makeTempDir('wt-create-rejected-');
+
+  try {
+    initGitRepo(repoRoot, 'main');
+    commitFile(repoRoot, 'README.md', '# repo\n', 'initial commit');
+    const before = runGit(['worktree', 'list', '--porcelain'], repoRoot);
+
+    const result = runCli(
+      ['delete', 'old', 'auth', 'flow', '--json'],
+      repoRoot,
+    );
+
+    assert.equal(result.status, 1);
+    assert.deepEqual(parseJson(result.stdout), {
+      ok: false,
+      code: 'UNKNOWN_COMMAND',
+      message: "Unknown command 'delete'. Valid commands: create, setup, list.",
+      hint: 'wt create delete old auth flow',
+    });
+    assert.equal(runGit(['worktree', 'list', '--porcelain'], repoRoot), before);
+  } finally {
+    cleanup([repoRoot]);
+  }
+});
+
+test('wt create discovers the repository from a nested directory', () => {
   const repoRoot = makeTempDir('wt-create-nested-');
   const nestedDir = join(repoRoot, 'nested', 'path');
   let remotePath = '';
@@ -169,7 +192,10 @@ test('wt my new worktree dispatches to create mode from a nested directory', () 
     remotePath = prepareOriginRemote(repoRoot, { fetch: true });
     mkdirSync(nestedDir, { recursive: true });
 
-    const result = runCli(['my', 'new', 'worktree', '--json'], nestedDir);
+    const result = runCli(
+      ['create', 'nested', 'worktree', '--json'],
+      nestedDir,
+    );
 
     assert.equal(result.status, 0, result.stderr);
     const parsed = parseJson(result.stdout) as {
@@ -179,12 +205,13 @@ test('wt my new worktree dispatches to create mode from a nested directory', () 
       createdPath: string;
     };
 
-    const expectedPath = expectedWorktreePath(repoRoot, 'my-new-worktree');
-
     assert.equal(parsed.ok, true);
     assert.equal(parsed.command, 'create');
-    assert.equal(parsed.branch, 'my-new-worktree');
-    assert.equal(parsed.createdPath, expectedPath);
+    assert.equal(parsed.branch, 'nested-worktree');
+    assert.equal(
+      parsed.createdPath,
+      expectedWorktreePath(repoRoot, 'nested-worktree'),
+    );
   } finally {
     cleanup([repoRoot, remotePath]);
   }

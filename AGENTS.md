@@ -6,6 +6,8 @@
 
 - Solution-wide vocabulary → docs/agents/domain.md
 - System-wide decisions → docs/adr/
+- CLI JSON envelopes and error codes → docs/agents/output-contract.md
+- `worktree.yaml` schema and normalisation → docs/agents/config-schema.md
 - Issue tracker (issues live in GitHub Issues, via the `gh` CLI) → docs/agents/issue-tracker.md
 - Triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) → docs/agents/triage-labels.md
 

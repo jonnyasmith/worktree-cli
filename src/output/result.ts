@@ -39,16 +39,20 @@ export type CliSuccessResult =
   | SetupCliSuccessResult
   | ListCliSuccessResult;
 
-export type CliErrorResult = {
+type CliErrorDetails = {
   ok: false;
-  command: CommandName | 'unknown';
-  code: string;
   message: string;
   hint?: string;
   worktreePath?: string;
   filePath?: string;
   path?: string;
 };
+
+export type CliErrorResult = CliErrorDetails &
+  (
+    | { command: CommandName; code: string }
+    | { command?: never; code: 'UNKNOWN_COMMAND' }
+  );
 
 export type CliResult = CliSuccessResult | CliErrorResult;
 
@@ -121,6 +125,6 @@ export function printResult(result: CliResult, json: boolean): number {
 
 export function printHelp(): void {
   process.stdout.write(
-    `Usage: wt [options] [command] [label]\n\nCommands:\n  create   Create a new worktree\n  setup    Re-run copy/setup against the current worktree\n  list     List worktrees\n  ls       Alias for list\n\nOptions:\n  --repo <path>  Target a repository path\n  --json         Emit machine-readable JSON\n  --help         Show this help\n`,
+    `Usage: wt [options] <command> [args]\n\nCommands:\n  create (c)  Create a new worktree\n  setup (s)   Re-run copy/setup against the current worktree\n  list (ls)   List worktrees\n\nOptions:\n  --repo <path>  Target a repository path\n  --json         Emit machine-readable JSON\n  --help         Show this help\n`,
   );
 }

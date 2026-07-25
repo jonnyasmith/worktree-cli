@@ -23,18 +23,29 @@ function parseJson(stdout: string) {
   return JSON.parse(stdout.trim());
 }
 
-test('wt --help works locally', () => {
+test('wt --help lists verbs and aliases', () => {
   const result = runCli(['--help']);
 
   assert.equal(result.status, 0);
   assert.match(result.stdout, /Usage:/);
-  assert.match(result.stdout, /create/);
-  assert.match(result.stdout, /setup/);
-  assert.match(result.stdout, /list/);
+  assert.match(result.stdout, /create \(c\)/);
+  assert.match(result.stdout, /setup \(s\)/);
+  assert.match(result.stdout, /list \(ls\)/);
 });
 
 test('wt setup reaches the setup handler', () => {
   const result = runCli(['setup', '--json']);
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(parseJson(result.stdout), {
+    ok: true,
+    command: 'setup',
+    message: 'setup complete',
+  });
+});
+
+test('wt s reaches the setup handler', () => {
+  const result = runCli(['s', '--json']);
 
   assert.equal(result.status, 0);
   assert.deepEqual(parseJson(result.stdout), {
@@ -55,6 +66,58 @@ test('wt create without a label emits a JSON error', () => {
     message: 'create requires a label',
   });
 });
+
+test('wt c without a label emits the canonical create usage error', () => {
+  const result = runCli(['c', '--json']);
+
+  assert.equal(result.status, 1);
+  assert.deepEqual(parseJson(result.stdout), {
+    ok: false,
+    command: 'create',
+    code: 'USAGE_ERROR',
+    message: 'create requires a label',
+  });
+});
+
+for (const [name, args, token, hint] of [
+  [
+    'bare multi-word label',
+    ['my', 'new', 'worktree', '--json'],
+    'my',
+    'wt create my new worktree',
+  ],
+  [
+    'mistyped verb',
+    ['creat', 'my', 'thing', '--json'],
+    'creat',
+    'wt create creat my thing',
+  ],
+  [
+    'quoted multi-word label',
+    ['delete old auth flow', '--json'],
+    'delete old auth flow',
+    'wt create delete old auth flow',
+  ],
+  [
+    'bare label after a repo option',
+    ['--repo', '/tmp/other-repo', 'my', 'worktree', '--json'],
+    'my',
+    'wt create --repo /tmp/other-repo my worktree',
+  ],
+  ['undocumented l alias', ['l', '--json'], 'l', 'wt create l'],
+] as const) {
+  test(`wt rejects ${name} with a JSON unknown-command error`, () => {
+    const result = runCli([...args]);
+
+    assert.equal(result.status, 1);
+    assert.deepEqual(parseJson(result.stdout), {
+      ok: false,
+      code: 'UNKNOWN_COMMAND',
+      message: `Unknown command '${token}'. Valid commands: create, setup, list.`,
+      hint,
+    });
+  });
+}
 
 test('wt still runs when the entrypoint is invoked through a symlink', () => {
   const tempDir = mkdtempSync(join(tmpdir(), 'wt-cli-symlink-'));

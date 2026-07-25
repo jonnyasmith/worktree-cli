@@ -5,17 +5,25 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runCreate } from './commands/create.js';
 import { runList } from './commands/list.js';
 import { runSetup } from './commands/setup.js';
-import { printHelp, printResult, type CliResult } from './output/result.js';
+import {
+  printHelp,
+  printResult,
+  type CliErrorResult,
+  type CliResult,
+} from './output/result.js';
+
+type CommandInvocation = {
+  kind: 'command';
+  json: boolean;
+  repoPath?: string;
+  command: 'create' | 'setup' | 'list';
+  args: string[];
+};
 
 type Invocation =
   | { kind: 'help'; json: boolean }
-  | {
-      kind: 'command';
-      json: boolean;
-      repoPath?: string;
-      command: 'create' | 'setup' | 'list';
-      args: string[];
-    };
+  | CommandInvocation
+  | { kind: 'error'; json: boolean; result: CliErrorResult };
 
 export function parseInvocation(argv: string[]): Invocation {
   let json = false;
@@ -58,30 +66,50 @@ export function parseInvocation(argv: string[]): Invocation {
   }
 
   const [first, ...rest] = positionals;
-  if (first === 'create') {
-    return { kind: 'command', json, command: 'create', args: rest, repoPath };
-  }
 
-  if (first === 'setup') {
-    return { kind: 'command', json, command: 'setup', args: rest, repoPath };
+  switch (first) {
+    case 'create':
+    case 'c':
+      return {
+        kind: 'command',
+        json,
+        command: 'create',
+        args: rest,
+        repoPath,
+      };
+    case 'setup':
+    case 's':
+      return {
+        kind: 'command',
+        json,
+        command: 'setup',
+        args: rest,
+        repoPath,
+      };
+    case 'list':
+    case 'ls':
+      return {
+        kind: 'command',
+        json,
+        command: 'list',
+        args: rest,
+        repoPath,
+      };
+    default:
+      return {
+        kind: 'error',
+        json,
+        result: {
+          ok: false,
+          code: 'UNKNOWN_COMMAND',
+          message: `Unknown command '${first}'. Valid commands: create, setup, list.`,
+          hint: `wt create${repoPath === undefined ? '' : ` --repo ${repoPath}`} ${positionals.join(' ')}`,
+        },
+      };
   }
-
-  if (first === 'list' || first === 'ls') {
-    return { kind: 'command', json, command: 'list', args: rest, repoPath };
-  }
-
-  return {
-    kind: 'command',
-    json,
-    command: 'create',
-    args: positionals,
-    repoPath,
-  };
 }
 
-async function dispatch(
-  invocation: Extract<Invocation, { kind: 'command' }>,
-): Promise<CliResult> {
+async function dispatch(invocation: CommandInvocation): Promise<CliResult> {
   switch (invocation.command) {
     case 'create':
       return runCreate(invocation.args, { repoPath: invocation.repoPath });
@@ -97,6 +125,10 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (invocation.kind === 'help') {
     printHelp();
     return 0;
+  }
+
+  if (invocation.kind === 'error') {
+    return printResult(invocation.result, invocation.json);
   }
 
   return printResult(await dispatch(invocation), invocation.json);
