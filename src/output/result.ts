@@ -1,4 +1,5 @@
 import { formatColumns } from './columns.js';
+import { formatRemoveLines } from './remove-lines.js';
 
 export type CommandName = 'create' | 'setup' | 'list' | 'remove';
 
@@ -104,46 +105,35 @@ function formatListResult(worktrees: ListWorktreeResult[]): string {
   return formatColumns([header, ...rows]).join('\n');
 }
 
-/**
- * One outcome, in the same three-column grammar a plan line uses: verb,
- * worktree, branch note. Only the tense differs, so a reader can diff the
- * plan they approved against what actually happened.
- */
-function removeOutcomeCells(
-  outcome: RemoveOutcomeResult,
-  dryRun: boolean,
-): string[] {
-  const verb = outcome.removed
-    ? dryRun
-      ? 'would remove'
-      : 'removed'
-    : outcome.code === 'WORKTREE_DIRTY'
-      ? 'blocked'
-      : 'failed';
-  const branchNote =
-    outcome.branch === null
-      ? 'detached; no branch to delete'
-      : outcome.branchDeleted
-        ? `branch '${outcome.branch}' ${dryRun ? 'would be deleted' : 'deleted'}${
-            outcome.branchOverridden === true ? ' (your override)' : ''
-          }`
-        : outcome.removed
-          ? `branch '${outcome.branch}' kept (${outcome.code})`
-          : `branch '${outcome.branch}' untouched`;
-  const detail = outcome.message === undefined ? '' : ` — ${outcome.message}`;
-
-  return [verb, outcome.name, `${branchNote}${detail}`];
-}
-
 function formatRemoveResult(result: RemoveCliResult): string {
   if (result.outcomes.length === 0) {
     return result.message;
   }
 
-  const lines = formatColumns(
-    result.outcomes.map((outcome) =>
-      removeOutcomeCells(outcome, result.dryRun),
-    ),
+  const lines = formatRemoveLines(
+    result.outcomes.map((outcome) => ({
+      verb: outcome.removed
+        ? result.dryRun
+          ? 'would remove'
+          : 'removed'
+        : outcome.code === 'WORKTREE_DIRTY'
+          ? 'blocked'
+          : 'failed',
+      name: outcome.name,
+      branch: outcome.branch,
+      removed: outcome.removed,
+      branchDeleted: outcome.branchDeleted,
+      branchCode: outcome.code,
+      branchOverridden: outcome.branchOverridden ?? false,
+      // A removed detached worktree's message only restates the branch
+      // note, so the line would say the same thing twice. A failure
+      // message is a different fact and always shows.
+      detail:
+        outcome.branch === null && outcome.removed
+          ? undefined
+          : outcome.message,
+    })),
+    result.dryRun ? 'would' : 'did',
   );
 
   // The tally counts the block above it, so it detaches from it. The blank

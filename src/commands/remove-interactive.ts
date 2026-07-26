@@ -8,7 +8,7 @@ import {
   type RemoveWorktreesPlan,
 } from '../worktree/index.js';
 import type { CliResult } from '../output/result.js';
-import { formatColumns } from '../output/columns.js';
+import { formatRemoveLines } from '../output/remove-lines.js';
 import {
   buildEmptyRemoveResult,
   buildRemoveResult,
@@ -40,35 +40,27 @@ function formatVerdict(
 }
 
 /**
- * One plan line, in the same three-column grammar an outcome line uses:
- * verb, worktree, branch note. Only the tense differs.
- */
-function planCells(target: RemoveTargetPlan): string[] {
-  const branchNote =
-    target.branch === null
-      ? 'detached; no branch to delete'
-      : !target.remove
-        ? `branch '${target.branch}' untouched`
-        : target.branchAction === 'delete'
-          ? `branch '${target.branch}' will be deleted${
-              target.branchOverridden ? ' (your override)' : ''
-            }`
-          : `branch '${target.branch}' will be kept (${target.branchCode})`;
-  const detail =
-    !target.remove && target.blockedMessage !== undefined
-      ? ` — ${target.blockedMessage}`
-      : '';
-  const name = `${target.name}${target.missing ? ' (missing on disk)' : ''}`;
-
-  return [target.remove ? 'remove' : 'blocked', name, `${branchNote}${detail}`];
-}
-
-/**
  * The plan block: a header with its lines indented beneath it. Ends with a
  * single newline; boundary blank lines belong to the phase that ends.
+ *
+ * The name cell carries `(missing on disk)` because that fact bears on the
+ * decision the user is about to make; nothing else here differs from the
+ * report of this plan but its tense.
  */
 function formatPlan(plan: RemoveWorktreesPlan): string {
-  const lines = formatColumns(plan.targets.map((target) => planCells(target)));
+  const lines = formatRemoveLines(
+    plan.targets.map((target) => ({
+      verb: target.remove ? 'remove' : 'blocked',
+      name: `${target.name}${target.missing ? ' (missing on disk)' : ''}`,
+      branch: target.branch,
+      removed: target.remove,
+      branchDeleted: target.branchAction === 'delete',
+      branchCode: target.branchCode,
+      branchOverridden: target.branchOverridden,
+      detail: target.blockedMessage,
+    })),
+    'will',
+  );
 
   return ['This will:', ...lines.map((line) => `  ${line}`), ''].join('\n');
 }
@@ -192,6 +184,7 @@ export async function runInteractiveRemove(
   } catch (error) {
     // Ctrl-C during any prompt abandons the run with nothing changed.
     if (error instanceof Error && error.name === 'ExitPromptError') {
+      endPhase();
       return buildEmptyRemoveResult(
         primary.path,
         parsed.dryRun,

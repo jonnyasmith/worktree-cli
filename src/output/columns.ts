@@ -1,14 +1,13 @@
 /**
- * Lay rows out as columns, each padded to the widest cell in its column.
+ * Lay rows out as two-space-separated columns, each padded to the widest
+ * cell in its column.
  *
  * Widths are computed per call, so every block aligns against itself and
  * never against another block it cannot see. The final cell of a row is
- * never padded, so no line carries trailing whitespace.
+ * never padded, and an empty one is trimmed away, so no line ever carries
+ * trailing whitespace.
  */
-export function formatColumns(
-  rows: readonly (readonly string[])[],
-  gap = '  ',
-): string[] {
+export function formatColumns(rows: readonly (readonly string[])[]): string[] {
   const widths: number[] = [];
   for (const row of rows) {
     for (let index = 0; index < row.length; index += 1) {
@@ -22,7 +21,7 @@ export function formatColumns(
       .map((cell, index) =>
         index === row.length - 1 ? cell : cell.padEnd(widths[index] ?? 0, ' '),
       )
-      .join(gap)
+      .join('  ')
       .trimEnd(),
   );
 }
