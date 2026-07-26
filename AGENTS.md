@@ -33,5 +33,3 @@ That should be the final check before handing off changes.
 ## Notes
 
 - Keep `--json` stdout machine-safe.
-- Use `pnpm`, not `npm`.
-- Do not add `package-lock.json`.

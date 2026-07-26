@@ -1,11 +1,3 @@
-copy:
-  - from:
-      - .env
-      - .env.example
-    to: .env
-    optional: true
-    overwrite: false
-
 setup:
   - pnpm install
   - name: build
