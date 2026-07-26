@@ -8,6 +8,7 @@ import {
   type RemoveWorktreesPlan,
 } from '../worktree/index.js';
 import type { CliResult } from '../output/result.js';
+import { formatRemoveLines } from '../output/remove-lines.js';
 import {
   buildEmptyRemoveResult,
   buildRemoveResult,
@@ -38,30 +39,39 @@ function formatVerdict(
   }
 }
 
-function formatPlanLine(target: RemoveTargetPlan): string {
-  if (!target.remove) {
-    return `  blocked  ${target.name}  ${target.blockedMessage ?? ''}`;
-  }
+/**
+ * The plan block: a header with its lines indented beneath it. Ends with a
+ * single newline; boundary blank lines belong to the phase that ends.
+ *
+ * The name cell carries `(missing on disk)` because that fact bears on the
+ * decision the user is about to make; nothing else here differs from the
+ * report of this plan but its tense.
+ */
+function formatPlan(plan: RemoveWorktreesPlan): string {
+  const lines = formatRemoveLines(
+    plan.targets.map((target) => ({
+      verb: target.remove ? 'remove' : 'blocked',
+      name: `${target.name}${target.missing ? ' (missing on disk)' : ''}`,
+      branch: target.branch,
+      removed: target.remove,
+      branchDeleted: target.branchAction === 'delete',
+      branchCode: target.branchCode,
+      branchOverridden: target.branchOverridden,
+      detail: target.blockedMessage,
+    })),
+    'will',
+  );
 
-  const branchNote =
-    target.branch === null
-      ? 'detached; no branch to delete'
-      : target.branchAction === 'delete'
-        ? `branch '${target.branch}' will be deleted${
-            target.branchOverridden ? ' (your override)' : ''
-          }`
-        : `branch '${target.branch}' will be kept (${target.branchCode})`;
-  const missingNote = target.missing ? ' (missing on disk)' : '';
-
-  return `  remove   ${target.name}${missingNote}  ${branchNote}`;
+  return ['This will:', ...lines.map((line) => `  ${line}`), ''].join('\n');
 }
 
-function formatPlan(plan: RemoveWorktreesPlan): string {
-  return [
-    'This will:',
-    ...plan.targets.map((target) => formatPlanLine(target)),
-    '',
-  ].join('\n');
+/**
+ * A phase boundary. The phase that just ended emits its own trailing blank
+ * line, and it always goes to stderr: stdout's edges are never padded, so
+ * redirects and pipes get exactly the content.
+ */
+function endPhase(): void {
+  process.stderr.write('\n');
 }
 
 export async function runInteractiveRemove(
@@ -104,6 +114,7 @@ export async function runInteractiveRemove(
     );
 
     if (selection.length === 0) {
+      endPhase();
       return buildEmptyRemoveResult(
         primary.path,
         parsed.dryRun,
@@ -152,9 +163,11 @@ export async function runInteractiveRemove(
       );
     }
 
+    endPhase();
     process.stderr.write(formatPlan(plan));
 
     if (parsed.dryRun) {
+      endPhase();
       return buildRemoveResult(plan, executeRemoveWorktrees(plan));
     }
 
@@ -162,6 +175,7 @@ export async function runInteractiveRemove(
       { message: 'Proceed?', default: false },
       { output: process.stderr },
     );
+    endPhase();
     if (!proceed) {
       return buildEmptyRemoveResult(primary.path, false, 'Nothing removed.');
     }
@@ -170,6 +184,7 @@ export async function runInteractiveRemove(
   } catch (error) {
     // Ctrl-C during any prompt abandons the run with nothing changed.
     if (error instanceof Error && error.name === 'ExitPromptError') {
+      endPhase();
       return buildEmptyRemoveResult(
         primary.path,
         parsed.dryRun,

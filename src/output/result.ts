@@ -1,3 +1,6 @@
+import { formatColumns } from './columns.js';
+import { formatRemoveLines } from './remove-lines.js';
+
 export type CommandName = 'create' | 'setup' | 'list' | 'remove';
 
 export type ListWorktreeResult = {
@@ -79,11 +82,16 @@ export type CliErrorResult = CliErrorDetails &
 
 export type CliResult = CliSuccessResult | CliErrorResult | RemoveCliResult;
 
-function padRight(value: string, width: number): string {
-  return value.padEnd(width, ' ');
-}
-
 function formatListResult(worktrees: ListWorktreeResult[]): string {
+  const header = [
+    'CURRENT',
+    'TYPE',
+    'NAME',
+    'BRANCH',
+    'DIRTY',
+    'MISSING',
+    'PATH',
+  ];
   const rows = worktrees.map((worktree) => [
     worktree.current ? '*' : ' ',
     worktree.type,
@@ -93,68 +101,44 @@ function formatListResult(worktrees: ListWorktreeResult[]): string {
     worktree.missing ? 'missing' : '',
     worktree.path,
   ]);
-  const widths = rows.reduce(
-    (accumulator, row) =>
-      row.map((value, index) =>
-        Math.max(accumulator[index] ?? 0, value.length),
-      ),
-    ['CURRENT', 'TYPE', 'NAME', 'BRANCH', 'DIRTY', 'MISSING', 'PATH'].map(
-      (value) => value.length,
-    ),
-  );
 
-  const header = [
-    'CURRENT',
-    'TYPE',
-    'NAME',
-    'BRANCH',
-    'DIRTY',
-    'MISSING',
-    'PATH',
-  ]
-    .map((value, index) => padRight(value, widths[index] ?? value.length))
-    .join('  ');
-  const lines = rows.map((row) =>
-    row
-      .map((value, index) => padRight(value, widths[index] ?? value.length))
-      .join('  '),
-  );
-
-  return [header, ...lines].join('\n');
-}
-
-function formatRemoveOutcomeLine(
-  outcome: RemoveOutcomeResult,
-  dryRun: boolean,
-): string {
-  const verb = outcome.removed
-    ? dryRun
-      ? 'would remove'
-      : 'removed'
-    : outcome.code === 'WORKTREE_DIRTY'
-      ? 'blocked'
-      : 'failed';
-  const branchNote =
-    outcome.branch === null
-      ? 'detached'
-      : outcome.branchDeleted
-        ? dryRun
-          ? `branch '${outcome.branch}' would be deleted`
-          : `branch '${outcome.branch}' deleted`
-        : outcome.removed
-          ? `branch '${outcome.branch}' kept (${outcome.code})`
-          : `branch '${outcome.branch}' untouched`;
-  const detail = outcome.message === undefined ? '' : ` — ${outcome.message}`;
-
-  return `${verb}  ${outcome.name}  ${branchNote}${detail}`;
+  return formatColumns([header, ...rows]).join('\n');
 }
 
 function formatRemoveResult(result: RemoveCliResult): string {
-  const lines = result.outcomes.map((outcome) =>
-    formatRemoveOutcomeLine(outcome, result.dryRun),
+  if (result.outcomes.length === 0) {
+    return result.message;
+  }
+
+  const lines = formatRemoveLines(
+    result.outcomes.map((outcome) => ({
+      verb: outcome.removed
+        ? result.dryRun
+          ? 'would remove'
+          : 'removed'
+        : outcome.code === 'WORKTREE_DIRTY'
+          ? 'blocked'
+          : 'failed',
+      name: outcome.name,
+      branch: outcome.branch,
+      removed: outcome.removed,
+      branchDeleted: outcome.branchDeleted,
+      branchCode: outcome.code,
+      branchOverridden: outcome.branchOverridden ?? false,
+      // A removed detached worktree's message only restates the branch
+      // note, so the line would say the same thing twice. A failure
+      // message is a different fact and always shows.
+      detail:
+        outcome.branch === null && outcome.removed
+          ? undefined
+          : outcome.message,
+    })),
+    result.dryRun ? 'would' : 'did',
   );
 
-  return [...lines, result.message].join('\n');
+  // The tally counts the block above it, so it detaches from it. The blank
+  // is interior structure; stdout is never padded at its edges.
+  return [...lines, '', result.message].join('\n');
 }
 
 export function printResult(result: CliResult, json: boolean): number {
