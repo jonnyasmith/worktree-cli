@@ -61,9 +61,7 @@ export type ListCliSuccessResult = {
 };
 
 export type CliSuccessResult =
-  | CreateCliSuccessResult
-  | SetupCliSuccessResult
-  | ListCliSuccessResult;
+  CreateCliSuccessResult | SetupCliSuccessResult | ListCliSuccessResult;
 
 type CliErrorDetails = {
   ok: false;

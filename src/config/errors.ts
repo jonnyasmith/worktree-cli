@@ -1,7 +1,5 @@
 export type ConfigErrorCode =
-  | 'CONFIG_PARSE_ERROR'
-  | 'CONFIG_UNKNOWN_KEY'
-  | 'CONFIG_INVALID_VALUE';
+  'CONFIG_PARSE_ERROR' | 'CONFIG_UNKNOWN_KEY' | 'CONFIG_INVALID_VALUE';
 
 export class ConfigError extends Error {
   readonly code: ConfigErrorCode;

@@ -72,13 +72,13 @@ async function executeStep(
 
   const stepName = describeStep(step);
   const result:
-    | { status: number | null; signal: string | null }
-    | { error: Error } = await Promise.race([
-    once(child, 'close').then(([status, signal]) => ({ status, signal })),
-    once(child, 'error').then(([error]) => ({
-      error: error instanceof Error ? error : new Error(String(error)),
-    })),
-  ]);
+    { status: number | null; signal: string | null } | { error: Error } =
+    await Promise.race([
+      once(child, 'close').then(([status, signal]) => ({ status, signal })),
+      once(child, 'error').then(([error]) => ({
+        error: error instanceof Error ? error : new Error(String(error)),
+      })),
+    ]);
 
   if ('error' in result) {
     const failureMessage = result.error.message;

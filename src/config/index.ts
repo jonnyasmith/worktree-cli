@@ -490,25 +490,21 @@ export function resolveWorktreeConfigPaths(
     git: { ...config.git },
     location: { root: resolveLocationRoot(config, repoRoot) },
     branch: { ...config.branch },
-    copy: config.copy.map(
-      (entry): ResolvedCopyConfig => ({
-        ...entry,
-        resolvedFrom: entry.from.map((from) =>
-          resolveRelativePath(sourceWorktreeRoot, from),
-        ),
-        resolvedTo: resolveRelativePath(targetWorktreeRoot, entry.to),
-      }),
-    ),
-    setup: config.setup.map(
-      (entry): ResolvedSetupConfig => ({
-        ...entry,
-        ...(entry.cwd === undefined
-          ? {}
-          : {
-              resolvedCwd: resolveRelativePath(targetWorktreeRoot, entry.cwd),
-            }),
-      }),
-    ),
+    copy: config.copy.map((entry): ResolvedCopyConfig => ({
+      ...entry,
+      resolvedFrom: entry.from.map((from) =>
+        resolveRelativePath(sourceWorktreeRoot, from),
+      ),
+      resolvedTo: resolveRelativePath(targetWorktreeRoot, entry.to),
+    })),
+    setup: config.setup.map((entry): ResolvedSetupConfig => ({
+      ...entry,
+      ...(entry.cwd === undefined
+        ? {}
+        : {
+            resolvedCwd: resolveRelativePath(targetWorktreeRoot, entry.cwd),
+          }),
+    })),
   };
 }
 
