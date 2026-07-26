@@ -8,6 +8,7 @@ import {
   type RemoveWorktreesPlan,
 } from '../worktree/index.js';
 import type { CliResult } from '../output/result.js';
+import { formatColumns } from '../output/columns.js';
 import {
   buildEmptyRemoveResult,
   buildRemoveResult,
@@ -38,30 +39,47 @@ function formatVerdict(
   }
 }
 
-function formatPlanLine(target: RemoveTargetPlan): string {
-  if (!target.remove) {
-    return `  blocked  ${target.name}  ${target.blockedMessage ?? ''}`;
-  }
-
+/**
+ * One plan line, in the same three-column grammar an outcome line uses:
+ * verb, worktree, branch note. Only the tense differs.
+ */
+function planCells(target: RemoveTargetPlan): string[] {
   const branchNote =
     target.branch === null
       ? 'detached; no branch to delete'
-      : target.branchAction === 'delete'
-        ? `branch '${target.branch}' will be deleted${
-            target.branchOverridden ? ' (your override)' : ''
-          }`
-        : `branch '${target.branch}' will be kept (${target.branchCode})`;
-  const missingNote = target.missing ? ' (missing on disk)' : '';
+      : !target.remove
+        ? `branch '${target.branch}' untouched`
+        : target.branchAction === 'delete'
+          ? `branch '${target.branch}' will be deleted${
+              target.branchOverridden ? ' (your override)' : ''
+            }`
+          : `branch '${target.branch}' will be kept (${target.branchCode})`;
+  const detail =
+    !target.remove && target.blockedMessage !== undefined
+      ? ` — ${target.blockedMessage}`
+      : '';
+  const name = `${target.name}${target.missing ? ' (missing on disk)' : ''}`;
 
-  return `  remove   ${target.name}${missingNote}  ${branchNote}`;
+  return [target.remove ? 'remove' : 'blocked', name, `${branchNote}${detail}`];
 }
 
+/**
+ * The plan block: a header with its lines indented beneath it. Ends with a
+ * single newline; boundary blank lines belong to the phase that ends.
+ */
 function formatPlan(plan: RemoveWorktreesPlan): string {
-  return [
-    'This will:',
-    ...plan.targets.map((target) => formatPlanLine(target)),
-    '',
-  ].join('\n');
+  const lines = formatColumns(plan.targets.map((target) => planCells(target)));
+
+  return ['This will:', ...lines.map((line) => `  ${line}`), ''].join('\n');
+}
+
+/**
+ * A phase boundary. The phase that just ended emits its own trailing blank
+ * line, and it always goes to stderr: stdout's edges are never padded, so
+ * redirects and pipes get exactly the content.
+ */
+function endPhase(): void {
+  process.stderr.write('\n');
 }
 
 export async function runInteractiveRemove(
@@ -104,6 +122,7 @@ export async function runInteractiveRemove(
     );
 
     if (selection.length === 0) {
+      endPhase();
       return buildEmptyRemoveResult(
         primary.path,
         parsed.dryRun,
@@ -152,9 +171,11 @@ export async function runInteractiveRemove(
       );
     }
 
+    endPhase();
     process.stderr.write(formatPlan(plan));
 
     if (parsed.dryRun) {
+      endPhase();
       return buildRemoveResult(plan, executeRemoveWorktrees(plan));
     }
 
@@ -162,6 +183,7 @@ export async function runInteractiveRemove(
       { message: 'Proceed?', default: false },
       { output: process.stderr },
     );
+    endPhase();
     if (!proceed) {
       return buildEmptyRemoveResult(primary.path, false, 'Nothing removed.');
     }

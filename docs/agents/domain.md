@@ -78,6 +78,10 @@ _Avoid_: Orphaned branch, leftover branch
 A description of what an invocation will do, decided before anything is changed. Every command forms one, and a destructive command shows it to the user before acting.
 _Avoid_: Preview, dry run, diff
 
+**Outcome**:
+What actually became of one worktree once a plan was carried out — the resolved counterpart to the line the plan promised about it. A plan has one line per worktree; a run has one outcome per worktree.
+_Avoid_: Result, status, report
+
 **Selection**:
 The set of worktrees a user has chosen to remove. It is only ever an intent; it becomes a plan before it becomes an outcome.
 _Avoid_: Checked rows, marked worktrees

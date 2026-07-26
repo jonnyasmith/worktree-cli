@@ -2,6 +2,8 @@
 
 `--json` writes exactly one JSON object to stdout. Human-readable diagnostics go to stderr. Success exits `0`; errors exit non-zero.
 
+Human-readable stdout is never padded at its edges: no leading or trailing blank lines, so redirects and pipes get exactly the content. Blank lines that separate the stages of an interactive run are written to stderr by the stage that just ended. Blank lines _within_ a stdout block — such as the one before a removal's tally — are structure, not padding, and are allowed.
+
 Aliases are normalised before dispatch, so result `command` values are always canonical: `create`, `setup`, `list`, or `remove`.
 
 ## Create success

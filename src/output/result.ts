@@ -1,3 +1,5 @@
+import { formatColumns } from './columns.js';
+
 export type CommandName = 'create' | 'setup' | 'list' | 'remove';
 
 export type ListWorktreeResult = {
@@ -79,11 +81,16 @@ export type CliErrorResult = CliErrorDetails &
 
 export type CliResult = CliSuccessResult | CliErrorResult | RemoveCliResult;
 
-function padRight(value: string, width: number): string {
-  return value.padEnd(width, ' ');
-}
-
 function formatListResult(worktrees: ListWorktreeResult[]): string {
+  const header = [
+    'CURRENT',
+    'TYPE',
+    'NAME',
+    'BRANCH',
+    'DIRTY',
+    'MISSING',
+    'PATH',
+  ];
   const rows = worktrees.map((worktree) => [
     worktree.current ? '*' : ' ',
     worktree.type,
@@ -93,40 +100,19 @@ function formatListResult(worktrees: ListWorktreeResult[]): string {
     worktree.missing ? 'missing' : '',
     worktree.path,
   ]);
-  const widths = rows.reduce(
-    (accumulator, row) =>
-      row.map((value, index) =>
-        Math.max(accumulator[index] ?? 0, value.length),
-      ),
-    ['CURRENT', 'TYPE', 'NAME', 'BRANCH', 'DIRTY', 'MISSING', 'PATH'].map(
-      (value) => value.length,
-    ),
-  );
 
-  const header = [
-    'CURRENT',
-    'TYPE',
-    'NAME',
-    'BRANCH',
-    'DIRTY',
-    'MISSING',
-    'PATH',
-  ]
-    .map((value, index) => padRight(value, widths[index] ?? value.length))
-    .join('  ');
-  const lines = rows.map((row) =>
-    row
-      .map((value, index) => padRight(value, widths[index] ?? value.length))
-      .join('  '),
-  );
-
-  return [header, ...lines].join('\n');
+  return formatColumns([header, ...rows]).join('\n');
 }
 
-function formatRemoveOutcomeLine(
+/**
+ * One outcome, in the same three-column grammar a plan line uses: verb,
+ * worktree, branch note. Only the tense differs, so a reader can diff the
+ * plan they approved against what actually happened.
+ */
+function removeOutcomeCells(
   outcome: RemoveOutcomeResult,
   dryRun: boolean,
-): string {
+): string[] {
   const verb = outcome.removed
     ? dryRun
       ? 'would remove'
@@ -136,25 +122,33 @@ function formatRemoveOutcomeLine(
       : 'failed';
   const branchNote =
     outcome.branch === null
-      ? 'detached'
+      ? 'detached; no branch to delete'
       : outcome.branchDeleted
-        ? dryRun
-          ? `branch '${outcome.branch}' would be deleted`
-          : `branch '${outcome.branch}' deleted`
+        ? `branch '${outcome.branch}' ${dryRun ? 'would be deleted' : 'deleted'}${
+            outcome.branchOverridden === true ? ' (your override)' : ''
+          }`
         : outcome.removed
           ? `branch '${outcome.branch}' kept (${outcome.code})`
           : `branch '${outcome.branch}' untouched`;
   const detail = outcome.message === undefined ? '' : ` — ${outcome.message}`;
 
-  return `${verb}  ${outcome.name}  ${branchNote}${detail}`;
+  return [verb, outcome.name, `${branchNote}${detail}`];
 }
 
 function formatRemoveResult(result: RemoveCliResult): string {
-  const lines = result.outcomes.map((outcome) =>
-    formatRemoveOutcomeLine(outcome, result.dryRun),
+  if (result.outcomes.length === 0) {
+    return result.message;
+  }
+
+  const lines = formatColumns(
+    result.outcomes.map((outcome) =>
+      removeOutcomeCells(outcome, result.dryRun),
+    ),
   );
 
-  return [...lines, result.message].join('\n');
+  // The tally counts the block above it, so it detaches from it. The blank
+  // is interior structure; stdout is never padded at its edges.
+  return [...lines, '', result.message].join('\n');
 }
 
 export function printResult(result: CliResult, json: boolean): number {
