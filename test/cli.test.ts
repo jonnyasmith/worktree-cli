@@ -135,7 +135,7 @@ for (const [name, args, token, hint] of [
     assert.deepEqual(parseJson(result.stdout), {
       ok: false,
       code: 'UNKNOWN_COMMAND',
-      message: `Unknown command '${token}'. Valid commands: create, setup, list, remove.`,
+      message: `Unknown command '${token}'. Valid commands: init, create, setup, list, remove.`,
       hint,
     });
   });

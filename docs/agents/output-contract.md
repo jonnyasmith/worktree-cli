@@ -4,7 +4,22 @@
 
 Human-readable stdout is never padded at its edges: no leading or trailing blank lines, so redirects and pipes get exactly the content. Blank lines that separate the stages of an interactive run are written to stderr by the stage that just ended. Blank lines _within_ a stdout block — such as the one before a removal's tally — are structure, not padding, and are allowed.
 
-Aliases are normalised before dispatch, so result `command` values are always canonical: `create`, `setup`, `list`, or `remove`.
+Aliases are normalised before dispatch, so result `command` values are always canonical: `init`, `create`, `setup`, `list`, or `remove`.
+
+## Init success
+
+```json
+{
+  "ok": true,
+  "command": "init",
+  "message": "Wrote /abs/repo/worktree.yaml. Every section is commented out, so behaviour is unchanged until you uncomment one.",
+  "repoRoot": "/abs/repo",
+  "filePath": "/abs/repo/worktree.yaml",
+  "overwritten": false
+}
+```
+
+`filePath` is where the config was written: always the canonical repository root, whatever directory the command ran in. `overwritten` is `true` only when `--force` replaced an existing config; that config keeps its own name, so a repo holding `worktree.yml` is rewritten in place rather than gaining a `worktree.yaml` that shadows it.
 
 ## Create success
 
@@ -150,6 +165,8 @@ An unknown verb returns `UNKNOWN_COMMAND`, lists the valid verbs in `message`, a
 | `UNKNOWN_COMMAND`              | The first positional is not a verb or documented alias.      |
 | `USAGE_ERROR`                  | A recognised command's arguments are invalid.                |
 | `CONFIG_PARSE_ERROR`           | `worktree.yaml` or `worktree.yml` is not valid YAML.         |
+| `CONFIG_ALREADY_EXISTS`        | `init` found a config and `--force` was not passed.          |
+| `INIT_FAILED`                  | Writing the config file failed.                              |
 | `CONFIG_UNKNOWN_KEY`           | Configuration contains an unsupported key.                   |
 | `CONFIG_INVALID_VALUE`         | Configuration has a value of the wrong shape or type.        |
 | `GIT_NOT_REPOSITORY`           | The selected path is not inside a Git repository.            |
