@@ -1,7 +1,7 @@
 import { formatColumns } from './columns.js';
 import { formatRemoveLines } from './remove-lines.js';
 
-export type CommandName = 'create' | 'setup' | 'list' | 'remove';
+export type CommandName = 'init' | 'create' | 'setup' | 'list' | 'remove';
 
 export type ListWorktreeResult = {
   current: boolean;
@@ -54,6 +54,15 @@ export type SetupCliSuccessResult = {
   message: string;
 };
 
+export type InitCliSuccessResult = {
+  ok: true;
+  command: 'init';
+  message: string;
+  repoRoot: string;
+  filePath: string;
+  overwritten: boolean;
+};
+
 export type ListCliSuccessResult = {
   ok: true;
   command: 'list';
@@ -61,7 +70,10 @@ export type ListCliSuccessResult = {
 };
 
 export type CliSuccessResult =
-  CreateCliSuccessResult | SetupCliSuccessResult | ListCliSuccessResult;
+  | InitCliSuccessResult
+  | CreateCliSuccessResult
+  | SetupCliSuccessResult
+  | ListCliSuccessResult;
 
 type CliErrorDetails = {
   ok: false;
@@ -178,6 +190,6 @@ export function printResult(result: CliResult, json: boolean): number {
 
 export function printHelp(): void {
   process.stdout.write(
-    `Usage: wt [options] <command> [args]\n\nCommands:\n  create (c)  Create a new worktree\n  setup (s)   Re-run copy/setup against the current worktree\n  list (ls)   List worktrees\n  remove      Remove worktrees and delete their branches\n\nOptions:\n  --repo <path>  Target a repository path\n  --json         Emit machine-readable JSON\n  --help         Show this help\n\nRemove options:\n  --dry-run       Report what would happen without changing anything\n  --force         Remove a worktree even with uncommitted changes\n  --force-branch  Delete the branch even when it is not provably merged\n  --keep-branch   Never delete the branch\n`,
+    `Usage: wt [options] <command> [args]\n\nCommands:\n  init        Write a commented worktree.yaml at the repo root\n  create (c)  Create a new worktree\n  setup (s)   Re-run copy/setup against the current worktree\n  list (ls)   List worktrees\n  remove      Remove worktrees and delete their branches\n\nOptions:\n  --repo <path>  Target a repository path\n  --json         Emit machine-readable JSON\n  --help         Show this help\n\nInit options:\n  --force         Overwrite an existing worktree.yaml\n\nRemove options:\n  --dry-run       Report what would happen without changing anything\n  --force         Remove a worktree even with uncommitted changes\n  --force-branch  Delete the branch even when it is not provably merged\n  --keep-branch   Never delete the branch\n`,
   );
 }

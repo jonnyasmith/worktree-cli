@@ -74,6 +74,7 @@ rm -f "$PNPM_HOME/bin/wt" "$PNPM_HOME/bin/worktree"
 ## Common flows
 
 ```sh
+wt init             # write a commented worktree.yaml at the repo root
 wt c my new worktree
 wt create my new worktree --no-setup
 wt setup
@@ -112,44 +113,61 @@ The rules:
 
 ## Config
 
-Put `worktree.yaml` at the repo root. Create it manually, for example:
+`wt init` writes `worktree.yaml` at the repo root — wherever in the repo you run it — with
+every section commented out and a worked example of each, so nothing changes until you
+uncomment something. It refuses to clobber an existing config unless you pass `--force`,
+and `--force` rewrites the file that is already there, so a repo holding `worktree.yml`
+does not end up with a `worktree.yaml` shadowing it.
 
 ```sh
-cat > worktree.yaml <<'YAML'
+wt init
+```
+
+Config is read from the repo root and nowhere else, and is optional throughout: `create`,
+`list`, and `remove` all work in a repo that has never heard of this tool. A filled-in file
+looks like:
+
+```yaml
 git:
-  remote: origin
-  baseBranch: origin/main
+  remote: origin # default: origin, else the only remote
+  baseBranch: origin/main # default: that remote's HEAD
 
 location:
-  root: ../my-repo-worktrees
+  root: ../my-repo-worktrees # default: a sibling <repo>-worktrees
 
 branch:
-  prefix: ""
+  prefix: jonny/ # branch names only; directory names never get it
 
-copy:
-  - .env.example
-  - from:
+copy: # from the worktree you ran create in, into the new one
+  - .env.example # shorthand: same path either side
+  - from: # first source that exists wins
       - .env
       - .env.local
     to: .env
-    optional: true
+    optional: true # tolerate every source being absent
+  - from: config/local # directories copy recursively
+    to: config/local
+    overwrite: true # default refuses to replace an existing target
+    exclude:
+      - '*.tmp'
+      - cache/**
 
-setup:
-  - pnpm install
-  - name: build
+setup: # run in the new worktree, in order; re-runnable with `wt setup`
+  - pnpm install # shorthand: run through a shell
+  - name: generate # shell form: pipes, &&, redirection all work
+    run: pnpm run codegen && pnpm run build
+  - name: migrate # argv form: no shell, so no quoting
     command: pnpm
-    args: [build]
-YAML
+    args: [prisma, migrate, dev]
+  - name: install web deps
+    run: pnpm install
+    cwd: apps/web # resolves from the new worktree
+    env:
+      NODE_ENV: development
+    optional: true # may fail without failing the run
 ```
 
-Shorthand is allowed too:
-
-```yaml
-copy:
-  - .env.example
-setup:
-  - pnpm install
-```
+Unknown keys are errors, so a typo fails loudly rather than being ignored.
 
 ## JSON / wrapper contract
 

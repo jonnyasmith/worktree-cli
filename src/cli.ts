@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runCreate } from './commands/create.js';
+import { runInit } from './commands/init.js';
 import { runList } from './commands/list.js';
 import { runRemove } from './commands/remove.js';
 import { runSetup } from './commands/setup.js';
@@ -17,7 +18,7 @@ type CommandInvocation = {
   kind: 'command';
   json: boolean;
   repoPath?: string;
-  command: 'create' | 'setup' | 'list' | 'remove';
+  command: 'init' | 'create' | 'setup' | 'list' | 'remove';
   args: string[];
 };
 
@@ -95,6 +96,14 @@ export function parseInvocation(argv: string[]): Invocation {
   const [first, ...rest] = positionals;
 
   switch (first) {
+    case 'init':
+      return {
+        kind: 'command',
+        json,
+        command: 'init',
+        args: rest,
+        repoPath,
+      };
     case 'create':
     case 'c':
       return {
@@ -137,7 +146,7 @@ export function parseInvocation(argv: string[]): Invocation {
         result: {
           ok: false,
           code: 'UNKNOWN_COMMAND',
-          message: `Unknown command '${first}'. Valid commands: create, setup, list, remove.`,
+          message: `Unknown command '${first}'. Valid commands: init, create, setup, list, remove.`,
           hint: buildUnknownVerbHint(first, rest, repoPath),
         },
       };
@@ -146,6 +155,8 @@ export function parseInvocation(argv: string[]): Invocation {
 
 async function dispatch(invocation: CommandInvocation): Promise<CliResult> {
   switch (invocation.command) {
+    case 'init':
+      return runInit(invocation.args, { repoPath: invocation.repoPath });
     case 'create':
       return runCreate(invocation.args, { repoPath: invocation.repoPath });
     case 'setup':

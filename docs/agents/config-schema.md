@@ -4,6 +4,8 @@ The CLI loads `worktree.yaml` from the canonical repository root, falling back t
 
 Unknown keys are errors. Strings documented as paths may be absolute or relative.
 
+`wt init` writes a starting file at the repository root: every section commented out, with a worked example of each. `src/config/template.ts` holds it and must move with this document.
+
 ## Canonical shape
 
 ```yaml
