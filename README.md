@@ -1,20 +1,25 @@
-# wt worktree CLI spike
+# wt — a worktree CLI
+
+`wt` makes Git worktrees a one-line operation for a single repository. `wt create my new
+feature` picks the directory, creates the branch off your base ref, copies the untracked
+files a fresh checkout needs (`.env`, local config), and runs your setup steps. `wt remove`
+takes the worktree away again and deletes the branch it held — but only when that branch is
+provably merged.
+
+Behaviour is driven by an optional `worktree.yaml` at the repo root. Without one, `create`,
+`list`, `setup`, and `remove` all still work.
 
 ## Requirements
 
-- **Node >= 20** (`engines.node`). Verified on v24.
-- **git** on `PATH` — every command shells out to it.
-- **pnpm 11.1.1** (`packageManager`). If `pnpm` is missing, `corepack enable pnpm` installs the shim.
-  Plain `corepack pnpm ...` is not enough: `pnpm test` shells out to a nested `pnpm run build`,
-  which fails with `sh: 1: pnpm: not found` unless a real `pnpm` is on `PATH`.
-- A POSIX shell for string-form `setup:` steps (they run via `spawn(..., { shell: true })`).
+- **Node >= 20**
+- **git** on `PATH` — every command shells out to it
+- **pnpm 11.1.1** for working on the tool itself (`corepack enable pnpm` if missing)
+- A POSIX shell for string-form `setup:` steps
 
-No native or compiled dependencies; the runtime dependencies are `yaml` and
-`@inquirer/prompts` (the latter loaded only on the interactive `wt remove` path).
-Windows-only branches in the source are case-insensitivity guards behind
-`process.platform === 'win32'`.
+Runtime dependencies are `yaml` and `@inquirer/prompts` (the latter only on the interactive
+`wt remove` path). Nothing native or compiled.
 
-## Quick start
+## Install
 
 ```sh
 pnpm install
@@ -22,110 +27,85 @@ pnpm build
 pnpm exec wt --help
 ```
 
-## Install globally
-
-Run `pnpm setup` first, or the link fails with
-`The configured global bin directory ... is not in PATH`. It appends `PNPM_HOME` and a `PATH`
-guard to your shell rc, so restart the shell before continuing:
+To get `wt` and `worktree` on your `PATH`, link the package globally:
 
 ```sh
-pnpm setup
-exec $SHELL
-```
-
-Then, from the repo:
-
-```sh
-pnpm install && pnpm build
+pnpm setup && exec $SHELL   # once, so $PNPM_HOME/bin exists and is on PATH
 pnpm link --global .        # the trailing "." is required on pnpm 11
 ```
 
-This installs `wt` and `worktree` as shims pointing straight at `dist/cli.js`, so
-`pnpm build` updates the installed CLI with no reinstall.
+The shims point straight at `dist/cli.js`, so `pnpm build` updates the installed CLI with
+no reinstall. Two things to clean up afterwards:
 
-Two side effects of `pnpm link --global .` worth cleaning up:
+```sh
+# 1. pnpm writes a self-reference into the repo. None of it is needed.
+git checkout -- package.json pnpm-lock.yaml && rm -f pnpm-workspace.yaml
 
-1. It writes a self-reference into the repo — `"wt-worktree-cli": "link:"` in
-   `package.json`, a matching `overrides` block in a new `pnpm-workspace.yaml`, and a
-   lockfile entry. None of it is needed; revert it:
+# 2. pnpm exposes this package's devDependency bins, which then shadow
+#    project-local toolchains everywhere ($PNPM_HOME/bin is *prepended* to PATH).
+(cd "$PNPM_HOME/bin" && rm -f acorn eslint prettier tsc tsserver yaml)
+```
 
-   ```sh
-   git checkout -- package.json pnpm-lock.yaml && rm -f pnpm-workspace.yaml
-   ```
-
-   The shims are `cmd-shim`s resolved independently of the manifest, so `wt` keeps working.
-
-2. It exposes this package's devDependency bins (`tsc`, `tsserver`, `eslint`, `prettier`,
-   `acorn`, `yaml`) in `$PNPM_HOME/bin`. Because `pnpm setup` _prepends_ that directory to
-   `PATH`, they shadow project-local toolchains everywhere else. Delete them:
-
-   ```sh
-   (cd "$PNPM_HOME/bin" && rm -f acorn eslint prettier tsc tsserver yaml)
-   ```
-
-To uninstall, delete the shims. `pnpm uninstall --global wt-worktree-cli` does **not** work —
-a linked package is not tracked as a global package, and `pnpm list --global` reports
-`No global packages found`:
+Uninstall by deleting the shims — `pnpm uninstall --global wt-worktree-cli` does not work,
+because a linked package is not tracked as a global package:
 
 ```sh
 rm -f "$PNPM_HOME/bin/wt" "$PNPM_HOME/bin/worktree"
 ```
 
-## Common flows
+## Commands
 
 ```sh
-wt init             # write a commented worktree.yaml at the repo root
-wt c my new worktree
-wt create my new worktree --no-setup
-wt setup
-wt list
-wt ls
-wt remove            # interactive: tick worktrees, decide each branch, review the plan, confirm
-wt remove my-worktree other-worktree
-wt remove .          # remove the worktree you are standing in
-wt remove my-worktree --dry-run --json
+wt init                        # write a commented worktree.yaml at the repo root
+wt create my new worktree      # alias: wt c
+wt setup                       # alias: wt s — re-run copy + setup here
+wt list                        # alias: wt ls
+wt remove                      # interactive picker
+wt remove my-worktree .        # named targets, or "." for the one you are in
 ```
 
-## Removing worktrees
+Global options: `--repo <path>` to target another repository, `--json` for machine-readable
+output, `--help`.
 
-`wt remove` takes away a worktree and deletes the branch it held, in one act. With no
-arguments in a terminal it runs four steps: a multi-select picker with nothing pre-ticked,
-a second checkbox listing the branch verdict reached for each selected worktree that holds
-one, the plan for exactly what will happen, and `y` to commit. Named targets (a name as
-`wt list` reports it, or a path) are fully scriptable and honour `--json`.
+| Command  | Options                                                                             |
+| -------- | ----------------------------------------------------------------------------------- |
+| `init`   | `--force`                                                                           |
+| `create` | `--base <ref>` `--remote <name>` `--fetch` `--no-setup` `--auto-suffix` `--dry-run` |
+| `remove` | `--force` `--force-branch` `--keep-branch` `--dry-run`                              |
 
-The rules:
+`create` takes a free-text label and slugifies it: `wt create my new worktree` yields the
+directory `my-new-worktree` and the branch `my-new-worktree` (plus any configured branch
+prefix). `--auto-suffix` appends `-1`, `-2`, … instead of failing when that name is taken.
+
+### Removing worktrees
+
+`wt remove` removes a worktree and deletes the branch it held, in one act. With no arguments
+in a terminal it runs four steps: a multi-select picker with nothing pre-ticked, a checkbox
+listing the branch verdict reached for each selected worktree, the plan for exactly what will
+happen, and `y` to commit. Named targets are fully scriptable and honour `--json`.
 
 - The primary worktree is never removable.
 - A worktree with uncommitted changes is refused unless you pass `--force`.
 - The branch is deleted only when it is provably merged into its base ref. A branch that
-  landed by squash or rebase is _not_ provably merged; the worktree is still removed and
-  the branch is kept, reported, and exits `0`. Pass `--force-branch` when you are certain,
-  or `--keep-branch` to always keep it.
-- The interactive branch step is pre-ticked to those verdicts — including whatever
-  `--force-branch` or `--keep-branch` set them to — so Enter changes nothing. Ticking or
-  unticking a branch overrides the verdict for that branch alone, and the plan printed
-  next reflects the override.
-- `--force` and `--force-branch` are separate on purpose: one flag never bins both
-  unsaved files and unreachable commits.
-- Registrations whose directory was deleted by hand show up in `wt list` (and the picker)
-  as missing, and removing them clears the leftover registration.
+  landed by squash or rebase is _not_ provably merged; the worktree is still removed, the
+  branch is kept and reported, and the command exits `0`. Pass `--force-branch` when you are
+  certain, or `--keep-branch` to always keep it.
+- The interactive branch step is pre-ticked to those verdicts, so Enter changes nothing.
+  Ticking or unticking overrides the verdict for that branch alone, and the plan reflects it.
+- `--force` and `--force-branch` are separate on purpose: one flag never bins both unsaved
+  files and unreachable commits.
+- Registrations whose directory was deleted by hand show up as missing; removing them clears
+  the leftover registration.
 
-## Config
+## Configuration
 
 `wt init` writes `worktree.yaml` at the repo root — wherever in the repo you run it — with
 every section commented out and a worked example of each, so nothing changes until you
-uncomment something. It refuses to clobber an existing config unless you pass `--force`,
-and `--force` rewrites the file that is already there, so a repo holding `worktree.yml`
-does not end up with a `worktree.yaml` shadowing it.
+uncomment something. It refuses to clobber an existing config unless you pass `--force`, and
+`--force` rewrites the file that is already there, so a repo holding `worktree.yml` does not
+end up with a `worktree.yaml` shadowing it.
 
-```sh
-wt init
-```
-
-Config is read from the repo root and nowhere else, and is optional throughout: `create`,
-`list`, and `remove` all work in a repo that has never heard of this tool. A filled-in file
-looks like:
+Config is read from the repo root and nowhere else. A filled-in file looks like:
 
 ```yaml
 git:
@@ -167,18 +147,15 @@ setup: # run in the new worktree, in order; re-runnable with `wt setup`
     optional: true # may fail without failing the run
 ```
 
-Unknown keys are errors, so a typo fails loudly rather than being ignored.
+Unknown keys are errors, so a typo fails loudly rather than being ignored. Full schema:
+[docs/agents/config-schema.md](docs/agents/config-schema.md).
 
-## JSON / wrapper contract
-
-`wt create ... --json` returns a stable `createdPath` field for shell wrappers.
-`wt remove <target> ... --json` returns `returnPath` — the repo root — so a wrapper can move
-a shell standing in a worktree that no longer exists somewhere that does.
+## Shell wrapper for auto-`cd`
 
 A bare `wt create` cannot change your shell's directory — only the shell can do that. Source a
-wrapper from `examples/wrappers/` (`bash.sh`, `zsh.sh`, `powershell.ps1`) to make `wt create ...`
-and `wt c ...` auto-`cd` after a successful create, while keeping `help`, `list`, and `setup`
-output unchanged.
+wrapper from [`examples/wrappers/`](examples/wrappers/) (`bash.sh`, `zsh.sh`,
+`powershell.ps1`) to make `wt create ...` auto-`cd` after a successful create, and `wt remove`
+return you to the repo root when it removes the worktree you were standing in.
 
 For zsh, add this to `~/.zshrc` _after_ the `pnpm` block that `pnpm setup` wrote:
 
@@ -187,11 +164,37 @@ For zsh, add this to `~/.zshrc` _after_ the `pnpm` block that `pnpm setup` wrote
 [ -f ~/dev/worktree-cli/examples/wrappers/zsh.sh ] && source ~/dev/worktree-cli/examples/wrappers/zsh.sh
 ```
 
-The `[ -f ]` guard keeps the shell from erroring if the checkout moves — worth having if the
-rc file is shared across machines. Adjust the path to your clone.
+The `[ -f ]` guard keeps the shell from erroring if the checkout moves. Adjust the path to
+your clone.
 
 The wrapper defines `wt` as a shell function, so `whence -w wt` reports `function` while
 `whence -p wt` still resolves the shim. It passes `--help`, `list`, `ls`, and `setup` straight
-through, and parses JSON on create and on remove with named targets. A bare `wt remove`
-passes through with inherited stdio — capturing stdout is exactly what would stop the
-interactive picker from drawing.
+through, and parses JSON on create and on remove with named targets. A bare `wt remove` passes
+through with inherited stdio — capturing stdout is exactly what would stop the interactive
+picker from drawing.
+
+## JSON output
+
+`--json` writes exactly one JSON object to stdout; human-readable diagnostics go to stderr.
+`wt create --json` returns a stable `createdPath`; `wt remove <target> --json` returns
+`returnPath` (the repo root) plus one outcome per target. Envelopes, error codes, and exit
+codes: [docs/agents/output-contract.md](docs/agents/output-contract.md).
+
+## Development
+
+```sh
+pnpm build       # tsc -> dist/
+pnpm test        # builds, then runs the node:test suite
+pnpm typecheck
+pnpm lint
+pnpm format
+pnpm verify      # format:check + typecheck + lint + test — the gate before handing off
+```
+
+Source lives in `src/`, split by concern: `commands/` (argument parsing and result shaping),
+`worktree/` (plan and execute), `git/`, `config/`, `copy/`, `setup/`, `output/`. Tests are in
+`test/`, one file per command or module.
+
+Design decisions are recorded as ADRs in [docs/adr/](docs/adr/); the shared vocabulary the
+code and docs use is in [docs/agents/domain.md](docs/agents/domain.md). Issues are tracked in
+GitHub Issues.
