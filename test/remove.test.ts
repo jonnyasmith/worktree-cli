@@ -139,6 +139,53 @@ test('wt remove reports a rebase-merged branch as not provably merged', () => {
   }
 });
 
+test('wt remove keeps the base branch when a worktree was switched onto it', () => {
+  const { repoRoot, worktreeRoot } = setupRemovalRepo('wt-rm-protected');
+  const worktreePath = join(worktreeRoot, 'switched');
+
+  try {
+    createLinkedWorktree(repoRoot, worktreePath, 'switched');
+    // The reported mistake: the worktree is moved onto main before removal,
+    // where the merge check finds main trivially merged into itself.
+    runGit(['checkout', '--ignore-other-worktrees', 'main'], worktreePath);
+
+    const result = runCli(['remove', worktreePath, '--json'], repoRoot);
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as RemoveResult;
+    assert.equal(parsed.outcomes[0]?.removed, true);
+    assert.equal(parsed.outcomes[0]?.branchDeleted, false);
+    assert.equal(parsed.outcomes[0]?.code, 'BRANCH_PROTECTED');
+    assert.equal(existsSync(worktreePath), false);
+    assert.equal(branchExists(repoRoot, 'main'), true);
+  } finally {
+    cleanup([repoRoot, worktreeRoot]);
+  }
+});
+
+test('wt remove will not delete the base branch even with --force-branch', () => {
+  const { repoRoot, worktreeRoot } = setupRemovalRepo('wt-rm-protected-force');
+  const worktreePath = join(worktreeRoot, 'switched');
+
+  try {
+    createLinkedWorktree(repoRoot, worktreePath, 'switched');
+    runGit(['checkout', '--ignore-other-worktrees', 'main'], worktreePath);
+
+    const result = runCli(
+      ['remove', worktreePath, '--force-branch', '--json'],
+      repoRoot,
+    );
+
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = parseJson(result.stdout) as RemoveResult;
+    assert.equal(parsed.outcomes[0]?.branchDeleted, false);
+    assert.equal(parsed.outcomes[0]?.code, 'BRANCH_PROTECTED');
+    assert.equal(branchExists(repoRoot, 'main'), true);
+  } finally {
+    cleanup([repoRoot, worktreeRoot]);
+  }
+});
+
 test('wt remove rejects the primary worktree named by its directory name', () => {
   const { repoRoot } = setupRemovalRepo('wt-rm-primary-name');
 

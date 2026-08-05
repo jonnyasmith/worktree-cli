@@ -121,15 +121,16 @@ An empty batch — no linked worktrees, or an interactive session where nothing 
 
 ### Per-target codes
 
-| Code                      | Kind   | Meaning                                                        |
-| ------------------------- | ------ | -------------------------------------------------------------- |
-| `WORKTREE_DIRTY`          | error  | Uncommitted or untracked changes and no `--force`.             |
-| `REMOVE_FAILED`           | error  | Removal failed outside a more specific case.                   |
-| `BRANCH_DELETE_FAILED`    | error  | Worktree removed, branch deletion failed unexpectedly.         |
-| `BRANCH_NOT_MERGED`       | reason | Branch retained because it is not provably merged.             |
-| `BRANCH_DETACHED`         | reason | No branch to delete.                                           |
-| `BRANCH_KEPT_BY_REQUEST`  | reason | Branch retained because `--keep-branch` was passed.            |
-| `BRANCH_KEPT_BY_OVERRIDE` | reason | Branch retained because the user overrode a verdict of delete. |
+| Code                      | Kind   | Meaning                                                                |
+| ------------------------- | ------ | ---------------------------------------------------------------------- |
+| `WORKTREE_DIRTY`          | error  | Uncommitted or untracked changes and no `--force`.                     |
+| `REMOVE_FAILED`           | error  | Removal failed outside a more specific case.                           |
+| `BRANCH_DELETE_FAILED`    | error  | Worktree removed, branch deletion failed unexpectedly.                 |
+| `BRANCH_NOT_MERGED`       | reason | Branch retained because it is not provably merged.                     |
+| `BRANCH_DETACHED`         | reason | No branch to delete.                                                   |
+| `BRANCH_PROTECTED`        | reason | Branch retained because it is the repository's base or primary branch. |
+| `BRANCH_KEPT_BY_REQUEST`  | reason | Branch retained because `--keep-branch` was passed.                    |
+| `BRANCH_KEPT_BY_OVERRIDE` | reason | Branch retained because the user overrode a verdict of delete.         |
 
 ## Error
 

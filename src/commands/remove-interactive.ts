@@ -30,6 +30,8 @@ function formatVerdict(
   switch (target.branchCode) {
     case 'BRANCH_KEPT_BY_REQUEST':
       return 'keep: --keep-branch was passed';
+    case 'BRANCH_PROTECTED':
+      return "keep: protected — this repository's base or primary branch";
     case 'BRANCH_NOT_MERGED':
       return plan.baseRef === null
         ? 'keep: no base ref exists locally to judge it against'
@@ -128,9 +130,13 @@ export async function runInteractiveRemove(
     );
 
     // Branch step: only targets that will actually be removed and hold a
-    // branch are a real decision. Skipped entirely when there is none.
+    // branch are a real decision. A protected branch is not offered at all —
+    // ticking it would be ignored. Skipped entirely when there is none.
     const decidable = plan.targets.filter(
-      (target) => target.remove && target.branch !== null,
+      (target) =>
+        target.remove &&
+        target.branch !== null &&
+        target.branchCode !== 'BRANCH_PROTECTED',
     );
     if (decidable.length > 0) {
       const ticked = new Set(

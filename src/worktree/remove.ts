@@ -31,6 +31,7 @@ export type RemoveWorktreesRequest = {
 export type BranchRetentionReason =
   | 'BRANCH_NOT_MERGED'
   | 'BRANCH_DETACHED'
+  | 'BRANCH_PROTECTED'
   | 'BRANCH_KEPT_BY_REQUEST'
   | 'BRANCH_KEPT_BY_OVERRIDE';
 
@@ -77,6 +78,37 @@ function readRemotes(repoRoot: string): string[] {
   }
 
   return output.split(/\r?\n/u).filter((remote) => remote.length > 0);
+}
+
+/**
+ * Branches removal never deletes: the base every branch is judged against, and
+ * whatever the primary worktree holds. A branch is trivially an ancestor of
+ * itself, so without this the merge check calls the base branch "provably
+ * merged" and votes to delete it — which is what happens when a linked
+ * worktree is switched onto main before being removed.
+ */
+function resolveProtectedBranches(
+  repoRoot: string,
+  baseRef: string | null,
+  primaryBranch: string,
+): ReadonlySet<string> {
+  const names = new Set<string>();
+
+  if (baseRef !== null) {
+    // The base ref names its branch through a remote (`origin/main`); a
+    // worktree names the same branch locally (`main`).
+    const remote = readRemotes(repoRoot).find((candidate) =>
+      baseRef.startsWith(`${candidate}/`),
+    );
+    names.add(
+      remote === undefined ? baseRef : baseRef.slice(remote.length + 1),
+    );
+  }
+  if (primaryBranch !== 'detached') {
+    names.add(primaryBranch);
+  }
+
+  return names;
 }
 
 function resolveRemovalBaseRef(
@@ -186,6 +218,7 @@ function planTarget(
   request: RemoveWorktreesRequest,
   repoRoot: string,
   baseRef: string | null,
+  protectedBranches: ReadonlySet<string>,
 ): RemoveTargetPlan {
   const branch = worktree.branch === 'detached' ? null : worktree.branch;
   const blocked = worktree.dirty && !request.force;
@@ -193,16 +226,22 @@ function planTarget(
   const verdictCode: BranchRetentionReason | undefined =
     branch === null
       ? 'BRANCH_DETACHED'
-      : request.keepBranch
-        ? 'BRANCH_KEPT_BY_REQUEST'
-        : request.forceBranch || isProvablyMerged(repoRoot, branch, baseRef)
-          ? undefined
-          : 'BRANCH_NOT_MERGED';
+      : protectedBranches.has(branch)
+        ? 'BRANCH_PROTECTED'
+        : request.keepBranch
+          ? 'BRANCH_KEPT_BY_REQUEST'
+          : request.forceBranch || isProvablyMerged(repoRoot, branch, baseRef)
+            ? undefined
+            : 'BRANCH_NOT_MERGED';
   const verdict: BranchAction = verdictCode === undefined ? 'delete' : 'retain';
 
   // A detached worktree has no branch to decide about, so no override applies.
+  // A protected one is not the user's to decide: --force-branch does not reach
+  // it either, and `git branch -D` is the honest way to mean it.
   const override =
-    branch === null ? undefined : request.branchOverrides?.[worktree.path];
+    branch === null || verdictCode === 'BRANCH_PROTECTED'
+      ? undefined
+      : request.branchOverrides?.[worktree.path];
   const branchOverridden = override !== undefined && override !== verdict;
   const branchAction = override ?? verdict;
   const branchCode =
@@ -250,6 +289,11 @@ export function planRemoveWorktrees(
     config.git.remote,
     config.git.baseBranch,
   );
+  const protectedBranches = resolveProtectedBranches(
+    primary.path,
+    baseRef,
+    primary.branch,
+  );
 
   const resolvedPaths = new Set<string>();
   const targets: RemoveTargetPlan[] = [];
@@ -259,7 +303,9 @@ export function planRemoveWorktrees(
       continue;
     }
     resolvedPaths.add(worktree.path);
-    targets.push(planTarget(worktree, request, primary.path, baseRef));
+    targets.push(
+      planTarget(worktree, request, primary.path, baseRef, protectedBranches),
+    );
   }
 
   return {
@@ -284,11 +330,13 @@ function branchOutcome(
           ? plan.baseRef === null
             ? `Branch '${target.branch}' retained: no base ref exists locally to judge it against.`
             : `Branch '${target.branch}' retained: not provably merged into ${plan.baseRef}.`
-          : target.branchCode === 'BRANCH_KEPT_BY_REQUEST'
-            ? `Branch '${target.branch}' kept because --keep-branch was passed.`
-            : target.branchCode === 'BRANCH_KEPT_BY_OVERRIDE'
-              ? `Branch '${target.branch}' kept: you overrode the verdict to delete it.`
-              : 'No branch to delete: the worktree was detached.',
+          : target.branchCode === 'BRANCH_PROTECTED'
+            ? `Branch '${target.branch}' retained: it is this repository's base or primary branch.`
+            : target.branchCode === 'BRANCH_KEPT_BY_REQUEST'
+              ? `Branch '${target.branch}' kept because --keep-branch was passed.`
+              : target.branchCode === 'BRANCH_KEPT_BY_OVERRIDE'
+                ? `Branch '${target.branch}' kept: you overrode the verdict to delete it.`
+                : 'No branch to delete: the worktree was detached.',
     };
   }
   const branch = target.branch;

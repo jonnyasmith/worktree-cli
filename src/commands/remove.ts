@@ -24,6 +24,7 @@ export type ParsedRemoveArgs = {
 
 const RETENTION_CODES: Record<string, true> = {
   BRANCH_NOT_MERGED: true,
+  BRANCH_PROTECTED: true,
   BRANCH_KEPT_BY_REQUEST: true,
   BRANCH_KEPT_BY_OVERRIDE: true,
 };
