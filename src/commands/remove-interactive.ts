@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { listGitWorktrees } from '../git/index.js';
 import {
   executeRemoveWorktrees,
@@ -76,6 +77,55 @@ function endPhase(): void {
   process.stderr.write('\n');
 }
 
+/** Quiet stretch that has to pass before the next prompt is drawn. */
+const SETTLE_QUIET_MS = 150;
+
+/** Hard ceiling, so a terminal that never goes quiet cannot hang the run. */
+const SETTLE_MAX_MS = 1000;
+
+/** How often the drain loop checks for newly queued bytes. */
+const SETTLE_POLL_MS = 15;
+
+/**
+ * Every prompt in this flow reads the same stdin, and a prompt consumes
+ * whatever is already queued the instant it mounts. A byte left over from
+ * the previous answer — a terminal that emits CR and LF as separate reads,
+ * a key repeat, a keystroke typed while the synchronous git planning blocks
+ * the loop — therefore answers the *next* question. On the confirmation
+ * step that silently declines a removal the user asked for.
+ *
+ * So drain what is queued and wait for the terminal to fall quiet before
+ * drawing the next prompt. Only ever called between prompts: the first one
+ * has no predecessor to inherit from and must not pay the delay.
+ */
+async function settleStdin(): Promise<void> {
+  const stdin = process.stdin;
+  if (stdin.isTTY !== true) {
+    return;
+  }
+
+  const wasPaused = stdin.isPaused();
+  // Flowing with no 'data' listener discards chunks as they arrive; the
+  // explicit reads below catch anything buffered rather than emitted.
+  stdin.resume();
+
+  const deadline = Date.now() + SETTLE_MAX_MS;
+  let quietUntil = Date.now() + SETTLE_QUIET_MS;
+  while (Date.now() < quietUntil && Date.now() < deadline) {
+    if (stdin.read() !== null) {
+      quietUntil = Date.now() + SETTLE_QUIET_MS;
+    }
+    await delay(SETTLE_POLL_MS);
+  }
+  while (stdin.read() !== null) {
+    // Discard.
+  }
+
+  if (wasPaused) {
+    stdin.pause();
+  }
+}
+
 export async function runInteractiveRemove(
   parsed: ParsedRemoveArgs,
   options: RemoveOptions,
@@ -139,6 +189,7 @@ export async function runInteractiveRemove(
         target.branchCode !== 'BRANCH_PROTECTED',
     );
     if (decidable.length > 0) {
+      await settleStdin();
       const ticked = new Set(
         await checkbox(
           {
@@ -177,6 +228,7 @@ export async function runInteractiveRemove(
       return buildRemoveResult(plan, executeRemoveWorktrees(plan));
     }
 
+    await settleStdin();
     const proceed = await confirm(
       { message: 'Proceed?', default: false },
       { output: process.stderr },
